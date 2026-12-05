@@ -87,9 +87,11 @@ func configureMapFixtures(t *testing.T) {
 		case "lan-networks":
 			envelope(`[{"id":"gaming","name":"gaming","vlan":30,"gatewaySubnet":"10.0.30.1/24"},{"id":"management","name":"management","vlan":11}]`)
 		case "lan-profiles":
-			envelope(`[{"id":"ap-profile","nativeNetworkId":"management","tagNetworkIds":["gaming"]},{"id":"gaming-profile","nativeNetworkId":"gaming","untagNetworkIds":["gaming"]}]`)
+			envelope(`[{"id":"ap-profile","nativeNetworkId":"management","tagNetworkIds":["gaming"],"untagNetworkIds":["management"]},{"id":"gaming-profile","nativeNetworkId":"gaming","tagNetworkIds":[],"untagNetworkIds":["gaming"]}]`)
 		case "switches/ports/overview":
-			envelope(`[{"port":1,"switchMac":"02:aa:bb:cc:dd:02","profileOverrideEnable":true},{"port":8,"switchMac":"02:aa:bb:cc:dd:02","profileId":"ap-profile","portStatus":{"stpDiscarding":false}},{"port":9,"switchMac":"02:aa:bb:cc:dd:02","profileId":"gaming-profile"}]`)
+			envelope(`[{"port":1,"switchMac":"02:aa:bb:cc:dd:02","profileOverrideEnable":true},{"port":8,"switchMac":"02:aa:bb:cc:dd:02","profileId":"ap-profile","profileOverrideEnable":false,"portStatus":{"stpDiscarding":false}},{"port":9,"switchMac":"02:aa:bb:cc:dd:02","profileId":"gaming-profile","profileOverrideEnable":false}]`)
+		case "switches/02-aa-bb-cc-dd-02/networks-detail":
+			envelope(`[]`)
 		case "ssids":
 			envelope(`[{"id":"gaming-wifi","ssid":"gaming","vlanId":30}]`)
 		default:

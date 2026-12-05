@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	backend "github.com/jpvelasco/nyx/internal/backends/omada"
 	"github.com/jpvelasco/nyx/internal/providers"
 	"github.com/jpvelasco/nyx/internal/topology"
 )
@@ -35,9 +36,11 @@ func TestObserveNetworkPartialCollections(t *testing.T) {
 		case "lan-networks":
 			rows = `[{"id":"management","vlan":11,"deviceMac":"02:aa:bb:cc:dd:01"},{"id":"gaming","vlan":30,"gatewaySubnet":"10.0.30.1/24"}]`
 		case "lan-profiles":
-			rows = `[{"id":"p1","nativeNetworkId":"management","tagNetworkIds":["gaming"]}]`
+			rows = `[{"id":"p1","nativeNetworkId":"management","tagNetworkIds":["gaming"],"untagNetworkIds":["management"]}]`
 		case "switches/ports/overview":
-			rows = `[{"port":8,"switchMac":"` + sw + `","profileId":"p1"},{"port":9,"switchMac":"` + sw + `","profileOverrideEnable":true,"nativeBridgeVlan":30}]`
+			rows = `[{"port":8,"switchMac":"` + sw + `","profileId":"p1","profileOverrideEnable":false},{"port":9,"switchMac":"` + sw + `","profileOverrideEnable":true,"nativeBridgeVlan":30}]`
+		case "switches/02-aa-bb-cc-dd-02/networks-detail":
+			rows = `[]`
 		case "ssids":
 			rows = `[{"id":"w1","ssid":"gaming","vlanId":30}]`
 		default:
@@ -71,5 +74,23 @@ func TestObserveNetworkPartialCollections(t *testing.T) {
 		if fail == "" && (!slices.Contains(facts.Gaps, "device identity") || len(facts.Resources) != 9) {
 			t.Fatalf("bad resources: %d, gaps %v", len(facts.Resources), facts.Gaps)
 		}
+	}
+
+}
+
+func TestObserveMapPortUsesEffectiveMembership(t *testing.T) {
+	var facts topology.ObservationSet
+	p := backend.SwitchPort{
+		Port: 1, SwitchMAC: "02:aa:bb:cc:dd:02", ProfileOverride: true,
+		Membership: &backend.PortMembership{Native: "trusted", Tagged: []string{}, Untagged: []string{"trusted"}, Source: "switch networks"},
+	}
+	observeMapPort(&facts, p)
+	for _, link := range facts.Links {
+		if link.Relation == "tagged" {
+			t.Fatalf("access override gained a tagged network: %+v", link)
+		}
+	}
+	if len(facts.Gaps) != 0 {
+		t.Fatalf("resolved membership was treated as unknown: %v", facts.Gaps)
 	}
 }

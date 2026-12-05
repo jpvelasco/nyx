@@ -21,7 +21,7 @@ func verifyPortEvidence(ctx context.Context, c *backend.Client, site string, req
 	result := &PortVerification{Membership: "unverified", Connectivity: "unverified", DHCP: "unverified"}
 	req.ExpectedRevision = ""
 	plan, _, _, err := planPortFromState(site, req, ports, profiles, nets)
-	if err == nil && plan.Current != nil && !plan.Current.ProfileOverride {
+	if err == nil && plan.Current != nil && plan.Current.ProfileOverrideKnown && !plan.Current.ProfileOverride {
 		if plan.Outcome == "unchanged" && strings.EqualFold(plan.Current.NativeNetwork, plan.CurrentProfile.NativeNetwork) {
 			result.Membership = "observed"
 		} else {

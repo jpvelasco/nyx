@@ -116,36 +116,28 @@ func observeMapSSIDs(ctx context.Context, client *backend.Client, siteID string,
 
 func observeMapPorts(ctx context.Context, client *backend.Client, siteID string, facts *topology.ObservationSet) {
 	profiles, err := client.GetLanProfiles(ctx, siteID)
-	byID := make(map[string]backend.LanProfile, len(profiles))
-	for _, p := range mapCollection(facts, "LAN profiles", profiles, err) {
-		byID[p.ID] = p
-	}
+	profiles = mapCollection(facts, "LAN profiles", profiles, err)
 	ports, err := client.GetSwitchPortsOverview(ctx, siteID)
-	for _, p := range mapCollection(facts, "switch ports", ports, err) {
-		observeMapPort(facts, p, byID[p.ProfileID])
+	ports = mapCollection(facts, "switch ports", ports, err)
+	client.PopulatePortMembership(ctx, siteID, ports, profiles)
+	for _, p := range ports {
+		observeMapPort(facts, p)
 	}
 }
 
-func observeMapPort(facts *topology.ObservationSet, p backend.SwitchPort, profile backend.LanProfile) {
+func observeMapPort(facts *topology.ObservationSet, p backend.SwitchPort) {
 	ref := mapPort(p.SwitchMAC, p.Port)
 	facts.Resources = append(facts.Resources, topology.Observation{Ref: ref, Name: p.PortName, Port: p.Port, STPDiscarding: p.PortStatus.STPDiscarding})
 	sw := topology.ResourceRef{Kind: "switch", Key: backend.NormalizeMAC(p.SwitchMAC)}
 	facts.Links = append(facts.Links, topology.LinkObservation{From: ref, To: topology.MapTarget{Ref: sw}, Relation: "device", Evidence: "switch port inventory"})
-	native := p.NativeNetworkID
-	if native == "" && !p.ProfileOverride {
-		native = profile.NativeNetworkID
-	}
-	target := topology.MapTarget{Ref: mapSegment(native)}
-	if native == "" {
-		target = topology.MapTarget{VLAN: p.NativeBridgeVLAN}
-	}
-	facts.Links = append(facts.Links, topology.LinkObservation{From: ref, To: target, Relation: "native", Evidence: "port VLAN configuration"})
-	if p.ProfileOverride || profile.ID == "" {
+	if p.Membership == nil {
 		facts.Gaps = append(facts.Gaps, "effective tagged VLANs")
+		facts.Links = append(facts.Links, topology.LinkObservation{From: ref, Relation: "native", Evidence: "effective port membership unavailable"})
 		facts.Links = append(facts.Links, topology.LinkObservation{From: ref, Relation: "tagged", Evidence: "effective port membership unavailable"})
 		return
 	}
-	for _, tag := range profile.TagNetworkIDs {
-		facts.Links = append(facts.Links, topology.LinkObservation{From: ref, To: topology.MapTarget{Ref: mapSegment(tag)}, Relation: "tagged", Evidence: "bound port profile"})
+	facts.Links = append(facts.Links, topology.LinkObservation{From: ref, To: topology.MapTarget{Ref: mapSegment(p.Membership.Native)}, Relation: "native", Evidence: p.Membership.Source})
+	for _, tag := range p.Membership.Tagged {
+		facts.Links = append(facts.Links, topology.LinkObservation{From: ref, To: topology.MapTarget{Ref: mapSegment(tag)}, Relation: "tagged", Evidence: p.Membership.Source})
 	}
 }
