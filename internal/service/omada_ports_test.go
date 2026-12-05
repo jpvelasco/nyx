@@ -20,18 +20,20 @@ import (
 // flags inject controller errors for specific write/read phases so the
 // service's error returns are exercised without a live controller.
 type omadaPortState struct {
-	Profiles          []omadabackend.LanProfile
-	PortProfiles      map[int]string
-	NextID            int
-	FailBind          bool // fail the per-port profile PUT (bind)
-	FailCreateProfile bool // fail the LAN-profile create POST
-	OverviewFailAfter int  // fail ports-overview GETs once seen >= this many times (0 = off)
-	overviewSeen      int
-	Port8Override     bool // report port 8 with profileOverrideEnable
-	ProfilesFailAfter int  // fail lan-profiles GETs once seen >= this many times (0 = off)
-	profilesSeen      int
-	NetworksFailAfter int // fail lan-networks GETs once seen >= this many times (0 = off)
-	networksSeen      int
+	Profiles             []omadabackend.LanProfile
+	PortProfiles         map[int]string
+	NextID               int
+	FailBind             bool // fail the per-port profile PUT (bind)
+	FailCreateProfile    bool // fail the LAN-profile create POST
+	OverviewFailAfter    int  // fail ports-overview GETs once seen >= this many times (0 = off)
+	overviewSeen         int
+	Port8Override        bool // report port 8 with profileOverrideEnable
+	Port1Override        bool
+	Port8OverrideMissing bool
+	ProfilesFailAfter    int // fail lan-profiles GETs once seen >= this many times (0 = off)
+	profilesSeen         int
+	NetworksFailAfter    int // fail lan-networks GETs once seen >= this many times (0 = off)
+	networksSeen         int
 }
 
 // omadaPortOpts is the standard (synthetic) OmadaOptions for port-profile
@@ -92,6 +94,8 @@ func omadaPortBaseHandler(t *testing.T, st *omadaPortState) http.HandlerFunc {
 				return
 			}
 			writePortOverview(w, st)
+		case path == "/openapi/v1/abc123/sites/s1/switches/bb-11-22-33-44-55/networks-detail":
+			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"n1","portLagNetworkInfo":{"nativePorts":[8],"tagPorts":[],"untagPorts":[8]}}]}`)
 		case path == "/openapi/v1/abc123/sites/s1/lan-profiles":
 			switch r.Method {
 			case http.MethodGet:
@@ -127,11 +131,18 @@ func omadaPortBaseHandler(t *testing.T, st *omadaPortState) http.HandlerFunc {
 // 10 on the second switch, port 8 on the core switch. Each row's bound
 // profile tracks the mutable state so an apply is visible on re-read.
 func writePortOverview(w io.Writer, st *omadaPortState) {
+	native := "n1"
+	if p := findTestProfile(st.Profiles, st.PortProfiles[8]); p != nil && !st.Port8Override {
+		native = p.NativeNetworkID
+	}
 	rows := []map[string]any{
-		{"port": 1, "portName": "GE1", "switchMac": "aa:bb:cc:dd:ee:01", "switchName": "SW-A", "connectedStatus": 0, "disable": false, "networkMode": 1, "nativeNetworkId": "n1", "nativeBridgeVlan": 0, "networkTagsSetting": 0, "profileId": st.PortProfiles[1], "profileName": "Access-trusted", "profileOverrideEnable": false},
-		{"port": 8, "portName": "GE8", "switchMac": "bb:11:22:33:44:55", "switchName": "SW-CORE", "connectedStatus": 0, "disable": false, "networkMode": 0, "nativeNetworkId": "n1", "nativeBridgeVlan": 0, "networkTagsSetting": 0, "profileId": st.PortProfiles[8], "profileName": "Access-trusted", "profileOverrideEnable": st.Port8Override},
+		{"port": 1, "portName": "GE1", "switchMac": "aa:bb:cc:dd:ee:01", "switchName": "SW-A", "connectedStatus": 0, "disable": false, "networkMode": 1, "nativeNetworkId": "n1", "nativeBridgeVlan": 0, "networkTagsSetting": 0, "profileId": st.PortProfiles[1], "profileName": "Access-trusted", "profileOverrideEnable": st.Port1Override},
+		{"port": 8, "portName": "GE8", "switchMac": "bb:11:22:33:44:55", "switchName": "SW-CORE", "connectedStatus": 0, "disable": false, "networkMode": 0, "nativeNetworkId": native, "nativeBridgeVlan": 0, "networkTagsSetting": 0, "profileId": st.PortProfiles[8], "profileName": "Access-trusted", "profileOverrideEnable": st.Port8Override},
 		{"port": 9, "portName": "GE9", "switchMac": "aa:bb:cc:dd:ee:01", "switchName": "SW-A", "connectedStatus": 1, "disable": false, "networkMode": 0, "nativeNetworkId": "", "nativeBridgeVlan": 0, "networkTagsSetting": 0, "profileId": st.PortProfiles[9], "profileName": "media+gaming", "profileOverrideEnable": false},
 		{"port": 10, "portName": "GE10", "switchMac": "aa:bb:cc:dd:ee:01", "switchName": "SW-A", "connectedStatus": 0, "disable": false, "networkMode": 1, "nativeNetworkId": "n1", "nativeBridgeVlan": 0, "networkTagsSetting": 0, "profileId": st.PortProfiles[10], "profileName": "Access-trusted", "profileOverrideEnable": false},
+	}
+	if st.Port8OverrideMissing {
+		delete(rows[1], "profileOverrideEnable")
 	}
 	writeOmadaEnvelope(w, 0, `{"totalRows":`+strconv.Itoa(len(rows))+`,"data":`+string(mustMarshalJSON(rows))+`}`)
 }
@@ -701,10 +712,8 @@ func TestPlanPort_AmbiguousNativeName(t *testing.T) {
 	}
 }
 
-// TestPlanPort_ProfileOverrideWarning covers a port whose effective
-// membership may differ from the bound profile: the plan still reports the
-// bound-profile outcome, but it must carry the override warning so the
-// agent knows the port needs re-verification.
+// TestPlanPort_ProfileOverrideWarning checks that an override remains
+// visible even when the effective membership matches the request.
 func TestPlanPort_ProfileOverrideWarning(t *testing.T) {
 	st := omadaPortStateFresh()
 	st.Port8Override = true
@@ -724,9 +733,7 @@ func TestPlanPort_ProfileOverrideWarning(t *testing.T) {
 		t.Errorf("plan current = %+v, want ProfileOverride true", plan.Current)
 	}
 
-	// The warning must travel into the apply result: an "unchanged"
-	// short-circuit on an overridden port is only valid after the port is
-	// re-verified.
+	// The warning must travel into the apply result.
 	res, err := NewOmadaService().ApplyPortProfile(context.Background(), omadaPortOpts(ts.URL),
 		OmadaPortProfileRequest{SwitchMAC: "bb:11:22:33:44:55", Port: 8, Native: "trusted"}, true)
 	if err != nil {

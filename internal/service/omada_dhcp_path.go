@@ -221,10 +221,13 @@ func involvedLANs(nets []OmadaNetwork, port *OmadaSwitchPort, client *OmadaDHCPP
 
 func dhcpPathVerdicts(rep *OmadaDHCPPathReport) []string {
 	var out []string
-	if rep.Port != nil && rep.Port.NetworkMode == 1 && len(rep.Port.Tagged) > 0 {
+	if rep.Port != nil && rep.Port.MembershipSource == "unknown" {
+		out = append(out, "effective port VLAN membership is unknown")
+	}
+	if rep.Port != nil && rep.Port.MembershipSource != "unknown" && rep.Port.NetworkMode == 1 && len(rep.Port.Tagged) > 0 {
 		out = append(out, "access/untagged uplink carrying mixed tagged membership — a dumb switch cannot preserve 802.1Q; only the native VLAN's DHCP broadcasts survive")
 	}
-	if rep.Port != nil && rep.Port.NetworkMode == 0 && rep.Client != nil && rep.Client.NetworkName != "" &&
+	if rep.Port != nil && rep.Port.MembershipSource != "unknown" && rep.Port.NativeNetwork != "" && rep.Port.NetworkMode == 0 && rep.Client != nil && rep.Client.NetworkName != "" &&
 		!strings.EqualFold(rep.Port.NativeNetwork, rep.Client.NetworkName) {
 		out = append(out, "trunk native VLAN differs from the VLAN Omada associates with the client — untagged DHCP may be mistagged")
 	}

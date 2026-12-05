@@ -2,6 +2,7 @@ package omada
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -20,7 +21,9 @@ import (
 // fields below are what port-profile planning consumes. tagName/tagIds are
 // port labels (user tags), NOT VLAN membership.
 type SwitchPort struct {
-	PortStatus struct {
+	Membership           *PortMembership `json:"-"`
+	ProfileOverrideKnown bool            `json:"-"`
+	PortStatus           struct {
 		STPDiscarding *bool `json:"stpDiscarding"`
 	} `json:"portStatus"`
 	Port               int    `json:"port"`
@@ -41,6 +44,21 @@ type SwitchPort struct {
 	ProfileName        string `json:"profileName"`
 	ProfileOverride    bool   `json:"profileOverrideEnable"`
 	ProfileType        int    `json:"profileType"`
+}
+
+func (p *SwitchPort) UnmarshalJSON(data []byte) error {
+	type switchPort SwitchPort
+	var raw struct {
+		*switchPort
+		Override *bool `json:"profileOverrideEnable"`
+	}
+	raw.switchPort = (*switchPort)(p)
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	p.ProfileOverrideKnown = raw.Override != nil
+	p.ProfileOverride = raw.Override != nil && *raw.Override
+	return nil
 }
 
 // UplinkInfo is one device uplink row: which managed device (and port) the

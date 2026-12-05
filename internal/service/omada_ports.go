@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,29 +23,31 @@ type OmadaUplinkInfo struct {
 	LinkSpeedSource  string `json:"link_speed_source"` // always "configured"; negotiated speed is not on the Open API
 }
 
-// OmadaSwitchPort is one switch port row with its VLAN membership resolved:
-// the overview row plus the LAN profile it references. A port's VLAN
-// membership is its native (untagged) network plus its tagged set; the
-// Tagged list holds resolved network names (order-insensitive for matching).
+// OmadaSwitchPort combines the overview row with effective VLAN membership
+// and its source. Unresolved membership is reported as unknown.
 type OmadaSwitchPort struct {
-	Port               int      `json:"port"`
-	PortName           string   `json:"port_name,omitempty"`
-	SwitchMAC          string   `json:"switch_mac"`
-	SwitchName         string   `json:"switch_name,omitempty"`
-	STPDiscarding      *bool    `json:"stp_discarding,omitempty"`
-	ConnectedStatus    int      `json:"connected_status"`
-	Disabled           bool     `json:"disabled,omitempty"`
-	NetworkMode        int      `json:"network_mode"` // 0 Trunk, 1 Access
-	NativeNetwork      string   `json:"native_network,omitempty"`
-	NativeBridgeVLAN   int      `json:"native_bridge_vlan,omitempty"`
-	NetworkTagsSetting int      `json:"network_tags_setting"` // 0 Allow All, 1 Block All, 2 Custom
-	ProfileID          string   `json:"profile_id,omitempty"`
-	ProfileName        string   `json:"profile_name,omitempty"`
-	ProfileOverride    bool     `json:"profile_override,omitempty"`
-	Tagged             []string `json:"tagged"`
-	LinkSpeed          int      `json:"link_speed"`
-	Duplex             int      `json:"duplex"`
-	LinkSpeedSource    string   `json:"link_speed_source"` // always "configured"; negotiated speed is not on the Open API
+	Port                   int             `json:"port"`
+	PortName               string          `json:"port_name,omitempty"`
+	SwitchMAC              string          `json:"switch_mac"`
+	SwitchName             string          `json:"switch_name,omitempty"`
+	STPDiscarding          *bool           `json:"stp_discarding,omitempty"`
+	ConnectedStatus        int             `json:"connected_status"`
+	Disabled               bool            `json:"disabled,omitempty"`
+	NetworkMode            int             `json:"network_mode"` // 0 Trunk, 1 Access
+	NativeNetwork          string          `json:"native_network,omitempty"`
+	NativeBridgeVLAN       int             `json:"native_bridge_vlan,omitempty"`
+	NetworkTagsSetting     int             `json:"network_tags_setting"` // 0 Allow All, 1 Block All, 2 Custom
+	ProfileID              string          `json:"profile_id,omitempty"`
+	ProfileName            string          `json:"profile_name,omitempty"`
+	ProfileOverride        bool            `json:"profile_override,omitempty"`
+	ProfileOverrideKnown   bool            `json:"profile_override_known"`
+	MembershipSource       string          `json:"membership_source"`
+	Tagged                 []string        `json:"tagged"`
+	Untagged               []string        `json:"untagged"`
+	SwitchNetworkIsolation map[string]bool `json:"switch_network_isolation,omitempty"`
+	LinkSpeed              int             `json:"link_speed"`
+	Duplex                 int             `json:"duplex"`
+	LinkSpeedSource        string          `json:"link_speed_source"` // always "configured"; negotiated speed is not on the Open API
 }
 
 // OmadaLanProfile is a site-wide LAN profile with resolved network names:
@@ -140,9 +143,8 @@ func (s *OmadaService) GetUplinkInfo(ctx context.Context, opts OmadaOptions, mac
 	return out, nil
 }
 
-// ListSwitchPorts returns the site's switch port rows with each port's VLAN
-// membership resolved from the LAN profile it references. switchMAC filters
-// to one switch when non-empty.
+// ListSwitchPorts returns switch port rows with effective VLAN membership.
+// switchMAC filters to one switch when non-empty.
 func (s *OmadaService) ListSwitchPorts(ctx context.Context, opts OmadaOptions, switchMAC string) ([]OmadaSwitchPort, error) {
 	client, site, err := s.session(ctx, opts)
 	if err != nil {
@@ -151,17 +153,13 @@ func (s *OmadaService) ListSwitchPorts(ctx context.Context, opts OmadaOptions, s
 	defer client.Logout(ctx) //nolint:errcheck
 
 	siteID := site.EffectiveID()
-	ports, profiles, nets, err := fetchPortMembership(ctx, client, siteID)
+	ports, profiles, nets, err := fetchPortMembership(ctx, client, siteID, switchMAC)
 	if err != nil {
 		return nil, err
 	}
 	netName := networkNameByID(nets)
-	wantMac := omadabackend.NormalizeMAC(switchMAC)
 	out := make([]OmadaSwitchPort, 0, len(ports))
 	for i := range ports {
-		if switchMAC != "" && omadabackend.NormalizeMAC(ports[i].SwitchMAC) != wantMac {
-			continue
-		}
 		out = append(out, *portObservation(ports[i], profiles, netName))
 	}
 	return out, nil
@@ -204,7 +202,7 @@ func (s *OmadaService) PlanPort(ctx context.Context, opts OmadaOptions, req Omad
 	}
 	defer client.Logout(ctx) //nolint:errcheck
 
-	ports, profiles, nets, err := fetchPortMembership(ctx, client, site.EffectiveID())
+	ports, profiles, nets, err := fetchPortMembership(ctx, client, site.EffectiveID(), req.SwitchMAC)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +227,7 @@ func (s *OmadaService) ApplyPortProfile(ctx context.Context, opts OmadaOptions, 
 	defer client.Logout(ctx) //nolint:errcheck
 
 	siteID := site.EffectiveID()
-	ports, profiles, nets, err := fetchPortMembership(ctx, client, siteID)
+	ports, profiles, nets, err := fetchPortMembership(ctx, client, siteID, req.SwitchMAC)
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +267,9 @@ func (s *OmadaService) ApplyPortProfile(ctx context.Context, opts OmadaOptions, 
 		Before:        before,
 		After:         before,
 		Warnings:      plan.Warnings,
+	}
+	if (!plan.Current.ProfileOverrideKnown || plan.Current.ProfileOverride) && plan.Outcome != "unchanged" {
+		return nil, fmt.Errorf("cannot safely rebind a port with an enabled or unknown profile override")
 	}
 	if dryRun {
 		// No write, no re-read. Report the outcome a real apply would
@@ -311,7 +312,7 @@ func (s *OmadaService) ApplyPortProfile(ctx context.Context, opts OmadaOptions, 
 	} else {
 		res.Outcome = "bound"
 	}
-	afterPorts, afterProfiles, afterNets, err := fetchPortMembership(ctx, client, siteID)
+	afterPorts, afterProfiles, afterNets, err := fetchPortMembership(ctx, client, siteID, req.SwitchMAC)
 	if err != nil {
 		return nil, fmt.Errorf("re-reading port state after apply: %w", err)
 	}
@@ -328,10 +329,16 @@ func (s *OmadaService) ApplyPortProfile(ctx context.Context, opts OmadaOptions, 
 // fetchPortMembership pulls the three collections every port-mapping read
 // needs (port rows, LAN profiles, networks) in one go. All three must
 // succeed: a partial picture would mislabel a port's VLAN membership.
-func fetchPortMembership(ctx context.Context, client *omadabackend.Client, siteID string) ([]omadabackend.SwitchPort, []omadabackend.LanProfile, []omadabackend.Network, error) {
+func fetchPortMembership(ctx context.Context, client *omadabackend.Client, siteID, switchMAC string) ([]omadabackend.SwitchPort, []omadabackend.LanProfile, []omadabackend.Network, error) {
 	ports, err := client.GetSwitchPortsOverview(ctx, siteID)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if switchMAC != "" {
+		want := omadabackend.NormalizeMAC(switchMAC)
+		ports = slices.DeleteFunc(ports, func(port omadabackend.SwitchPort) bool {
+			return omadabackend.NormalizeMAC(port.SwitchMAC) != want
+		})
 	}
 	profiles, err := client.GetLanProfiles(ctx, siteID)
 	if err != nil {
@@ -339,6 +346,10 @@ func fetchPortMembership(ctx context.Context, client *omadabackend.Client, siteI
 	}
 	nets, err := client.GetNetworks(ctx, siteID)
 	if err != nil {
+		return nil, nil, nil, err
+	}
+	client.PopulatePortMembership(ctx, siteID, ports, profiles)
+	if err := ctx.Err(); err != nil {
 		return nil, nil, nil, err
 	}
 	return ports, profiles, nets, nil
@@ -381,8 +392,13 @@ func planPortFromState(siteID string, req OmadaPortProfileRequest, ports []omada
 		Desired:   req,
 	}
 	plan.Current = portObservation(*cur, profiles, netName)
-	if p := findProfileByID(profiles, cur.ProfileID); p != nil {
-		plan.CurrentProfile = serviceLanProfile(*p, netName)
+	membership := cur.CurrentMembership(profiles)
+	if membership == nil {
+		return nil, nil, false, fmt.Errorf("effective port membership cannot be verified")
+	}
+	bound := findProfileByID(profiles, cur.ProfileID)
+	if bound != nil {
+		plan.CurrentProfile = serviceLanProfile(*bound, netName)
 	}
 	revision, err := portRevision(siteID, plan.Current, plan.CurrentProfile, nativeID, tagIDs)
 	if err != nil {
@@ -393,16 +409,16 @@ func planPortFromState(siteID string, req OmadaPortProfileRequest, ports []omada
 		return nil, nil, false, fmt.Errorf("port configuration changed since the plan; refresh the switch plan")
 	}
 	if cur.ProfileOverride {
-		// The effective membership can differ from the bound profile, so
-		// every outcome decision below is advisory until the port is
-		// re-verified after the (non-)write.
 		plan.Warnings = append(plan.Warnings,
-			"port has a profile override enabled: its effective VLAN membership may differ from the bound profile")
+			"port has a profile override enabled: profile rebinding is blocked")
 	}
-	// Idempotent first: if the port's currently-bound profile already has
-	// the desired membership, nothing needs to happen.
-	if bound := findProfileByID(profiles, cur.ProfileID); bound != nil &&
-		omadabackend.ProfileMatchesMembership(*bound, nativeID, tagIDs, untagIDs) {
+	// Idempotence is based on effective membership, not profile membership.
+	effective := omadabackend.LanProfile{NativeNetworkID: membership.Native, TagNetworkIDs: membership.Tagged, UntagNetworkIDs: membership.Untagged}
+	if onlyNativeUntagged(membership.Native, membership.Untagged) {
+		effective.UntagNetworkIDs = []string{membership.Native}
+	}
+	if bound != nil &&
+		omadabackend.ProfileMatchesMembership(effective, nativeID, tagIDs, untagIDs) {
 		plan.Outcome = "unchanged"
 		plan.ProfileID = bound.ID
 		plan.ProfileName = bound.Name
@@ -437,6 +453,10 @@ func planPortFromState(siteID string, req OmadaPortProfileRequest, ports []omada
 	return plan, profile, true, nil
 }
 
+func onlyNativeUntagged(native string, untagged []string) bool {
+	return len(untagged) == 0 || (len(untagged) == 1 && untagged[0] == native)
+}
+
 // portEvidenceJSON renders one port row joined to its referenced LAN
 // profile as a JSON string — the before/after evidence for port-profile
 // applies. It works on an already-fetched collection set so an apply can
@@ -460,30 +480,32 @@ func portEvidenceJSON(ports []omadabackend.SwitchPort, profiles []omadabackend.L
 // service-facing shape.
 func portObservation(p omadabackend.SwitchPort, profiles []omadabackend.LanProfile, netName map[string]string) *OmadaSwitchPort {
 	sp := &OmadaSwitchPort{
-		Port:               p.Port,
-		PortName:           p.PortName,
-		SwitchMAC:          p.SwitchMAC,
-		SwitchName:         p.SwitchName,
-		STPDiscarding:      p.PortStatus.STPDiscarding,
-		ConnectedStatus:    p.ConnectedStatus,
-		Disabled:           p.Disable,
-		NetworkMode:        p.NetworkMode,
-		NativeNetwork:      netName[p.NativeNetworkID],
-		NativeBridgeVLAN:   p.NativeBridgeVLAN,
-		NetworkTagsSetting: p.NetworkTagsSetting,
-		ProfileID:          p.ProfileID,
-		ProfileName:        p.ProfileName,
-		ProfileOverride:    p.ProfileOverride,
-		Tagged:             []string{},
-		LinkSpeed:          p.LinkSpeed,
-		Duplex:             p.Duplex,
-		LinkSpeedSource:    omadabackend.LinkSpeedConfigured,
+		Port:                 p.Port,
+		PortName:             p.PortName,
+		SwitchMAC:            p.SwitchMAC,
+		SwitchName:           p.SwitchName,
+		STPDiscarding:        p.PortStatus.STPDiscarding,
+		ConnectedStatus:      p.ConnectedStatus,
+		Disabled:             p.Disable,
+		NetworkMode:          p.NetworkMode,
+		NativeBridgeVLAN:     p.NativeBridgeVLAN,
+		NetworkTagsSetting:   p.NetworkTagsSetting,
+		ProfileID:            p.ProfileID,
+		ProfileName:          p.ProfileName,
+		ProfileOverride:      p.ProfileOverride,
+		ProfileOverrideKnown: p.ProfileOverrideKnown,
+		MembershipSource:     "unknown",
+		LinkSpeed:            p.LinkSpeed,
+		Duplex:               p.Duplex,
+		LinkSpeedSource:      omadabackend.LinkSpeedConfigured,
 	}
-	if prof := findProfileByID(profiles, p.ProfileID); prof != nil {
-		sp.Tagged = resolveNetworkIDs(prof.TagNetworkIDs, netName)
-		if sp.NativeNetwork == "" {
-			sp.NativeNetwork = netName[prof.NativeNetworkID]
-		}
+	membership := p.CurrentMembership(profiles)
+	if membership != nil {
+		sp.MembershipSource = membership.Source
+		sp.NativeNetwork = resolveNetworkIDs([]string{membership.Native}, netName)[0]
+		sp.Tagged = resolveNetworkIDs(membership.Tagged, netName)
+		sp.Untagged = resolveNetworkIDs(membership.Untagged, netName)
+		sp.SwitchNetworkIsolation = membership.SwitchIsolation
 	}
 	return sp
 }

@@ -21,9 +21,9 @@ func omadaExtFakeController(t *testing.T, uplinkEmpty, switchEmpty, profilesEmpt
 		{"id":"n2","name":"gaming","purpose":"lan","vlan":30,"gatewaySubnet":"10.0.10.1/24","deviceMac":"aa:bb:cc:dd:ee:00"},
 		{"id":"n3","name":"media","purpose":"lan","vlan":50,"gatewaySubnet":"10.0.10.1/24","deviceMac":"aa:bb:cc:dd:ee:00"}]}`
 	const portsPopulated = `{"totalRows":3,"data":[
-		{"port":8,"portName":"GE8","switchMac":"bb:11:22:33:44:55","switchName":"SW-CORE","networkMode":0,"profileId":"P1"},
-		{"port":9,"portName":"GE9","switchMac":"aa:bb:cc:dd:ee:01","switchName":"SW-A","networkMode":1,"profileId":"P2"},
-		{"port":10,"portName":"GE10","switchMac":"bb:11:22:33:44:55","switchName":"SW-CORE","networkMode":0,"profileId":"P3"}]}`
+		{"port":8,"portName":"GE8","switchMac":"bb:11:22:33:44:55","switchName":"SW-CORE","networkMode":0,"profileId":"P1","profileOverrideEnable":false},
+		{"port":9,"portName":"GE9","switchMac":"aa:bb:cc:dd:ee:01","switchName":"SW-A","networkMode":1,"profileId":"P2","profileOverrideEnable":false},
+		{"port":10,"portName":"GE10","switchMac":"bb:11:22:33:44:55","switchName":"SW-CORE","networkMode":0,"profileId":"P3","profileOverrideEnable":false}]}`
 	const profilesPopulated = `{"totalRows":4,"data":[
 		{"id":"P1","name":"Access-trusted","nativeNetworkId":"n1","tagNetworkIds":[],"untagNetworkIds":["n1"]},
 		{"id":"P2","name":"gaming","nativeNetworkId":"n2","tagNetworkIds":[],"untagNetworkIds":["n2"]},
@@ -218,6 +218,22 @@ func TestOmadaSwitchPortsCmd_Text(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("text output missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestOmadaSwitchPortsCmd_UnknownMembership(t *testing.T) {
+	saveRestoreOmadaExtGlobals(t)
+	ts := omadaExtFakeController(t, false, false, true, false)
+	cmd := buildOmadaSwitchPortsCmd()
+	providerHost = ts.URL
+	providerSkipTLS = true
+	out := captureStdout(func() {
+		if err := cmd.RunE(cmd, nil); err != nil {
+			t.Fatalf("switch-ports: %v", err)
+		}
+	})
+	if !strings.Contains(out, "unknown") {
+		t.Fatalf("unknown membership not shown: %s", out)
 	}
 }
 

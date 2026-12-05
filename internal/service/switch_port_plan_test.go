@@ -79,6 +79,15 @@ func TestSwitchPortPlanUncertainAttachments(t *testing.T) {
 	if !r.Ports[0].Eligible || r.Ports[0].Revision == "" || r.Ports[1].Eligible || r.Sources[0].Profile != "" {
 		t.Fatalf("wrong preview: %+v", r)
 	}
+	st.Profiles[0].UntagNetworkIDs = []string{}
+	if row := read().Ports[0]; !row.Eligible {
+		t.Fatal("implicit native untagged membership lost eligibility")
+	}
+	st.Profiles[0].UntagNetworkIDs = []string{"n1", "n2"}
+	if row := read().Ports[0]; row.Eligible || row.Desired != nil {
+		t.Fatal("port with additional untagged membership received a proposal")
+	}
+	st.Profiles[0].UntagNetworkIDs = []string{"n1"}
 	clientRows = `[{"mac":"` + mac + `"},{"mac":"02:aa:bb:cc:dd:05"}]`
 	r = read()
 	if r.Ports[0].Eligible || r.Ports[0].Role != "ambiguous" {

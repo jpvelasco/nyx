@@ -138,8 +138,12 @@ func buildOmadaSwitchPortsCmd() *cobra.Command {
 					if p.NetworkMode == 0 {
 						mode = "trunk"
 					}
+					native, tagged := p.NativeNetwork, joinOrDash(p.Tagged)
+					if p.MembershipSource == "unknown" {
+						native, tagged = "unknown", "unknown"
+					}
 					fmt.Printf("%-6d %-14s %-8s %-7s %-14s %s\n",
-						p.Port, shortMAC(p.SwitchMAC), mode, p.NativeNetwork, p.ProfileName, joinOrDash(p.Tagged))
+						p.Port, shortMAC(p.SwitchMAC), mode, native, p.ProfileName, tagged)
 				}
 				fmt.Println("Note: overview linkSpeed/duplex are configured settings (0=Auto), not negotiated link state.")
 				return nil
