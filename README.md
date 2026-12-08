@@ -548,9 +548,12 @@ controller resource IDs, labels and addresses. MCP `include_detail` requires
 `nyx topology locate-client MAC` and MCP `client_location` (`mac`) report the
 last observable managed switch port or wireless AP. They accept the same
 connection selectors and detail controls as `network_map`. Current controller
-associations can establish an attachment. Client history, DHCP leases and
-firewall neighbor caches provide supporting evidence. Expired entries and
-conflicting attachments retain their status. A switch downstream of the last
+associations with a resolved managed uplink can establish an attachment; a
+client that is merely listed, or whose controller marks it inactive while an
+uplink is still shown, is `unconfirmed` or `conflicting` and never located.
+Evidence keeps the controller's last-seen value and the time it was read.
+Client history, DHCP leases and firewall neighbor caches provide supporting
+evidence. Expired entries and conflicting attachments retain their status. A switch downstream of the last
 managed uplink can hide the physical port. Private detail includes observed
 addresses, SSIDs and device labels.
 

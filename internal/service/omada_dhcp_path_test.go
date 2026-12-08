@@ -256,3 +256,14 @@ func TestDHCPPathVisibility(t *testing.T) {
 		}
 	}
 }
+
+// TestDHCPPathUnknownAttachmentDoesNotSuggestPVID pins #423: a PVID hint
+// presumes a resolved managed attachment. With none, the report must say the
+// attachment is unknown instead of pointing at a hop that may not exist.
+func TestDHCPPathUnknownAttachmentDoesNotSuggestPVID(t *testing.T) {
+	const mac = "aa-bb-cc-dd-ee-01"
+	unknown := composeDHCPPath(dhcpPathFacts{clientMAC: mac, leases: []OmadaGatewayDHCPUser{{MAC: mac, IP: "10.0.0.5"}}})
+	if len(unknown.Verdicts) != 1 || strings.Contains(unknown.Verdicts[0], "PVID") || !strings.Contains(unknown.Verdicts[0], "attachment is unknown") {
+		t.Fatalf("verdicts = %q, want only an unknown-attachment verdict", unknown.Verdicts)
+	}
+}

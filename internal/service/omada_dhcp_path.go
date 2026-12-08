@@ -132,9 +132,19 @@ func composeDHCPPath(f dhcpPathFacts) *OmadaDHCPPathReport {
 	rep.LANs = involvedLANs(f.nets, rep.Port, rep.Client)
 	rep.Verdicts = dhcpPathVerdicts(rep)
 	if len(rep.Verdicts) == 0 {
-		rep.Verdicts = []string{"no DHCP/VLAN mismatch candidates from the managed path; inspect the unmanaged hop's PVID if one exists"}
+		rep.Verdicts = []string{noMismatchVerdict(sw != "" && port != 0)}
 	}
 	return rep
+}
+
+// noMismatchVerdict is the fallback when no rule fired. A hop-level PVID
+// suggestion needs a resolved managed attachment; without one the report only
+// says no cause could be derived.
+func noMismatchVerdict(attached bool) string {
+	if !attached {
+		return "client attachment is unknown; no path-based cause can be diagnosed"
+	}
+	return "no DHCP/VLAN mismatch candidates from the managed path; inspect the unmanaged hop's PVID if one exists"
 }
 
 func crimeScenePort(f dhcpPathFacts) (string, int) {

@@ -2,8 +2,10 @@ package topology
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestClientLocationEvidence(t *testing.T) {
@@ -57,6 +59,25 @@ func TestClientOnTrunkHasCandidateVLANs(t *testing.T) {
 	for _, link := range result.Path.Links {
 		if link.State != "inferred" || link.Evidence != "configured port membership" {
 			t.Fatal("reported client VLAN without association evidence", link)
+		}
+	}
+}
+
+// TestLocateClientIgnoresNonCurrentEvidence pins #423: a cached lease, an
+// unconfirmed listing, and a contradicted association never locate a client,
+// and evidence keeps its sample time and unknown attachment.
+func TestLocateClientIgnoresNonCurrentEvidence(t *testing.T) {
+	port := ResourceRef{Kind: "port", Key: "switch/8"}
+	sampled := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, status := range []string{"unconfirmed", "conflicting", "stale", "cached", "historical"} {
+		in := ClientMapInput{MapInput: MapInput{Provider: "fixture", Facts: ObservationSet{Resources: []Observation{{Ref: port, Port: 8}}}}, Evidence: []ClientObservation{{Kind: "association", Status: status, Attachment: port, LastSeen: 7, SampledAt: sampled}, {Kind: "DHCP lease", Status: "cached"}}}
+		got := LocateClient([]ClientMapInput{in}, false)
+		if got.Status != "unconfirmed" || len(got.Path.Resources) != 0 {
+			t.Fatalf("%s evidence located the client: %+v", status, got)
+		}
+		i := slices.IndexFunc(got.Evidence, func(e ClientEvidence) bool { return e.Kind == "association" })
+		if i < 0 || got.Evidence[i].SampledAt != "2026-01-02T03:04:05Z" || got.Evidence[i].LastSeen != 7 {
+			t.Fatalf("%s evidence lost its timestamps: %+v", status, got.Evidence)
 		}
 	}
 }

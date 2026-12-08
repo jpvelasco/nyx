@@ -43,7 +43,21 @@ func TestClientLocationTransportParity(t *testing.T) {
 		Data      topology.ClientLocation `json:"data"`
 		Untrusted bool                    `json:"untrusted_data"`
 	}
-	if failed || json.Unmarshal([]byte(text), &wrapped) != nil || !wrapped.Untrusted || !reflect.DeepEqual(report, wrapped.Data) || strings.Contains(text, selector) {
+	// Each transport takes its own sample, so the sample time is present on
+	// both but never equal.
+	for i := range report.Evidence {
+		if report.Evidence[i].Kind == "association" && report.Evidence[i].SampledAt == "" {
+			t.Fatal("association evidence lacks its sample time")
+		}
+		report.Evidence[i].SampledAt = ""
+	}
+	if failed || json.Unmarshal([]byte(text), &wrapped) != nil || !wrapped.Untrusted || strings.Contains(text, selector) {
+		t.Fatal("CLI/MCP attachment evidence or privacy differs")
+	}
+	for i := range wrapped.Data.Evidence {
+		wrapped.Data.Evidence[i].SampledAt = ""
+	}
+	if !reflect.DeepEqual(report, wrapped.Data) {
 		t.Fatal("CLI/MCP attachment evidence or privacy differs")
 	}
 }

@@ -12,9 +12,13 @@ import (
 // NetworkName, and VLANID are filled in by EnrichFromDHCP from the site's
 // DHCP user list.
 type ConnectedClient struct {
-	MAC         string `json:"mac"`
-	Name        string `json:"name"`
-	Type        string `json:"type"`
+	MAC  string `json:"mac"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// Active and LastSeen are the controller's own liveness claims for the
+	// row. Active is nil when the controller did not report it.
+	Active      *bool `json:"active"`
+	LastSeen    int64 `json:"lastSeen"`
 	IP          string
 	NetworkName string
 	VLANID      int
