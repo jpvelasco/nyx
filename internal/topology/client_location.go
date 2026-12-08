@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ClientObservation is evidence about a single, explicitly selected MAC.
@@ -11,11 +12,14 @@ import (
 // different meanings even when they describe the same client.
 type ClientObservation struct {
 	Kind                  string      // association, history, DHCP lease, ARP, NDP
-	Status                string      // current, historical, cached, expired or unknown
+	Status                string      // current, unconfirmed, conflicting, historical, cached, expired or unknown
 	Attachment            ResourceRef // nearest observed managed AP or switch port
 	Address, Device, SSID string      // private
 	VLAN, Port            int
 	LastSeen              int64 // controller-reported value, units as documented by the adapter
+	// SampledAt is when the source was read; it dates the evidence
+	// independently of LastSeen. Zero when the adapter did not record it.
+	SampledAt time.Time
 }
 
 type ClientEvidence struct {
@@ -26,6 +30,7 @@ type ClientEvidence struct {
 	VLAN       int    `json:"vlan,omitempty"`
 	Port       int    `json:"port,omitempty"`
 	LastSeen   int64  `json:"controller_last_seen,omitempty"`
+	SampledAt  string `json:"sampled_at,omitempty"`
 	Address    string `json:"address,omitempty"`
 	Device     string `json:"device,omitempty"`
 	SSID       string `json:"ssid,omitempty"`
@@ -67,6 +72,9 @@ func LocateClient(sources []ClientMapInput, detail bool) ClientLocation {
 	for i, source := range sources {
 		for _, row := range source.Evidence {
 			c := ClientEvidence{Source: output.Sources[i].ID, Kind: row.Kind, Status: row.Status, Port: row.Port, VLAN: row.VLAN, LastSeen: row.LastSeen}
+			if !row.SampledAt.IsZero() {
+				c.SampledAt = row.SampledAt.UTC().Format(time.RFC3339)
+			}
 			if detail {
 				c.Address = row.Address
 				c.Device = row.Device
