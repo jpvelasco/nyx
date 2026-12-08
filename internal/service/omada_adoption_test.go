@@ -14,6 +14,8 @@ func TestAdoptionObservationPreservesSelectedSite(t *testing.T) {
 			data = `{"accessToken":"fixture"}`
 		case strings.HasSuffix(r.URL.Path, "/sites"):
 			data = `[{"id":"site","name":"management"}]`
+		case strings.HasSuffix(r.URL.Path, "/site/grid/devices/upgradeable"):
+			data = `{"totalRows":0,"data":[]}`
 		case strings.HasSuffix(r.URL.Path, "/site/networks/devices"):
 			data = `[{"mac":"AA-BB-CC-DD-EE-00"}]`
 		case strings.HasSuffix(r.URL.Path, "/site/grid/devices/pending"):

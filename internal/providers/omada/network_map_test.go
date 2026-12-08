@@ -28,6 +28,8 @@ func TestObserveNetworkPartialCollections(t *testing.T) {
 			rows = `{"accessToken":"token"}`
 		case "/openapi/v1/abc123/sites":
 			rows = `[{"id":"s1","name":"fixture"}]`
+		case "grid/devices/upgradeable":
+			rows = `{"totalRows":0,"data":[]}`
 		case "networks/devices":
 			rows = `[{"type":"switch","mac":"` + sw + `"},{"type":"ap","mac":"` + ap + `"},{"type":"gateway","mac":"02:aa:bb:cc:dd:01"},{"type":"other","mac":"02:aa:bb:cc:dd:09"},{"type":"ap"}]`
 		case "switches/02-aa-bb-cc-dd-02/lldp-neighbors":

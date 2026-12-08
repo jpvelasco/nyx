@@ -20,6 +20,8 @@ func natReads(unexpected *strings.Builder) http.HandlerFunc {
 			writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
 		case "/openapi/v1/abc123/sites":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeOmadaEnvelope(w, 0, `[
 				{"id":"d1","name":"GW-CORE","model":"GW-CORE","type":"gateway","mac":"aa:bb:cc:dd:ee:00","ip":"10.0.0.254"},

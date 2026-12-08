@@ -52,6 +52,8 @@ func TestMaintenanceReadsWithOperatorCA(t *testing.T) {
 			data = `{"accessToken":"fixture"}`
 		case strings.HasSuffix(r.URL.Path, "/sites"):
 			data = `[{"id":"site","name":"management"}]`
+		case strings.HasSuffix(r.URL.Path, "/grid/devices/upgradeable"):
+			data = `{"totalRows":0,"data":[]}`
 		case strings.HasSuffix(r.URL.Path, "/networks/devices"):
 			data = `[{"mac":"AA-BB-CC-DD-EE-00","model":"fixture-model","firmwareVersion":"current"}]`
 		case strings.HasSuffix(r.URL.Path, "/grid/devices/pending"):

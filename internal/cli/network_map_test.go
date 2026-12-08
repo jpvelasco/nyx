@@ -78,6 +78,8 @@ func configureMapFixtures(t *testing.T) {
 			envelope(`[{"nodeType":"clientNode","clientNode":{"mac":"02:aa:bb:cc:dd:04","upApInfo":{"mac":"02:aa:bb:cc:dd:03"}}}]`)
 		case "clients/02-aa-bb-cc-dd-04/client-history":
 			envelope(`[{"mac":"02:aa:bb:cc:dd:04","ssid":"gaming","vid":30,"lastSeen":100}]`)
+		case "grid/devices/upgradeable":
+			envelope(`{"totalRows":0,"data":[]}`)
 		case "networks/devices":
 			envelope(`[{"type":"switch","mac":"02:aa:bb:cc:dd:02"},{"type":"ap","mac":"02:aa:bb:cc:dd:03"}]`)
 		case "switches/02-aa-bb-cc-dd-02/lldp-neighbors":

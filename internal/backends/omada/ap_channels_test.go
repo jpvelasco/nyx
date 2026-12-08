@@ -15,6 +15,8 @@ func TestGetAPChannels(t *testing.T) {
 		switch r.URL.Path {
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeEnvelope(w, 0, "", `[{"name":"gateway","type":"gateway"},{"name":"AP-01","type":"AP","mac":"AA-BB-CC-DD-EE-01"}]`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/aps/aa-bb-cc-dd-ee-01/radios":
 			writeEnvelope(w, 0, "", `{"wp2g":{"actualChannel":"11  / 2462MHz","traffic":5},"wp5g":{"actualChannel":"36  / 5180MHz"},"wp6g":null}`)
 		case "/openapi/v1/abc123/sites/s1/aps/aa-bb-cc-dd-ee-01/available-channel":
@@ -44,6 +46,8 @@ func TestGetAPChannelsReadError(t *testing.T) {
 				switch r.URL.Path {
 				case "/openapi/v1/abc123/sites/s1/networks/devices":
 					writeEnvelope(w, 0, "", `[{"type":"ap","mac":"aa-bb-cc-dd-ee-01"}]`)
+				case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+					writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
 				case "/openapi/v1/abc123/sites/s1/aps/aa-bb-cc-dd-ee-01/" + endpoint:
 					writeEnvelope(w, -1600, "Unsupported request path.", `null`)
 				case "/openapi/v1/abc123/sites/s1/aps/aa-bb-cc-dd-ee-01/radios":

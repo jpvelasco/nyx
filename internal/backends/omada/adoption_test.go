@@ -36,6 +36,8 @@ func TestObserveAdoption(t *testing.T) {
 						rows = `[{"mac":"` + tc.managed + `"}]`
 					}
 					writeEnvelope(w, 0, "", rows)
+				case strings.HasSuffix(r.URL.Path, "/site/grid/devices/upgradeable"):
+					writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
 				case strings.HasSuffix(r.URL.Path, "/site/grid/devices/pending"):
 					if r.URL.Query().Get("searchKey") != selected {
 						t.Error("missing exact search")

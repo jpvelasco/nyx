@@ -42,6 +42,8 @@ func TestOmadaFirmwareUpgradeCommand(t *testing.T) {
 					result = `{"accessToken":"tok"}`
 				case "/openapi/v1/abc123/sites":
 					result = `[{"id":"site","name":"HQ"}]`
+				case "/openapi/v1/abc123/sites/site/grid/devices/upgradeable":
+					result = `{"totalRows":0,"data":[]}`
 				case "/openapi/v1/abc123/sites/site/networks/devices":
 					result = `[{"mac":"AA-BB-CC-DD-EE-00","firmwareVersion":"1.0.0"}]`
 				default:
