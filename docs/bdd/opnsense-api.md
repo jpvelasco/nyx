@@ -446,15 +446,20 @@ Given two `nat_router` devices on the inferred egress path
 When the topology report is built
 Then the risk is `double_nat`
 
-Given two `nat_router` devices where one is downstream of the managed gateway (its WAN default gateway equals the managed gateway address)
+Given two `nat_router` devices where one is observed routing (no WAN/LAN bridge) and its WAN default gateway equals the managed gateway address
 When the topology report is built
-Then the risk is `multiple_nat_configured` (the downstream device is a LAN client, not an egress hop)
+Then the risk is `multiple_nat_configured` and the device reports `placement: off_path` (a LAN client, not an egress hop)
+
+Given a NAT-configured device whose default route points at the managed gateway but which bridges WAN/LAN (or whose bridge inventory is unreadable)
+When the topology report is built
+Then the device reports `placement: unknown` and `on_path: false`, the risk is `indeterminate`, and a management route is not treated as proof of an inline or off-path position
+And the port-forward and segment writes refuse, because ownership is ambiguous
 
 Given one `nat_router` and one `indeterminate` on the inferred egress path
 When the topology report is built
 Then the risk is `double_nat` (conservative: the indeterminate device may be a second NAT point)
 
-Given one `nat_router` and one downstream `indeterminate` (WAN default gateway equals the managed gateway)
+Given one `nat_router` and one routed downstream `indeterminate` (WAN default gateway equals the managed gateway)
 When the topology report is built
 Then the risk is `multiple_nat_configured`
 

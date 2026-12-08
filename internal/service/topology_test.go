@@ -68,6 +68,18 @@ func omadaGatewayHandler(t *testing.T) http.HandlerFunc {
 // dNatNotFound makes the port-forward endpoint 404 to exercise the
 // hard-error path.
 func opnsenseNatObserver(t *testing.T, snatMode, wanGateway string, dNatNotFound bool) *httptest.Server {
+	return opnsenseNatObserverBridges(t, snatMode, wanGateway, dNatNotFound, bridgedLanWan)
+}
+
+// bridgedLanWan is a WAN/LAN bridge; routedNoBridges is a routed device.
+const (
+	bridgedLanWan   = `{"total":1,"rows":[{"uuid":"bridge","members":"lan,wan"}]}`
+	routedNoBridges = `{"total":0,"rows":[]}`
+)
+
+// opnsenseNatObserverBridges is opnsenseNatObserver with a chosen bridge
+// inventory body; an empty body makes the bridge endpoint fail.
+func opnsenseNatObserverBridges(t *testing.T, snatMode, wanGateway string, dNatNotFound bool, bridgeBody string) *httptest.Server {
 	t.Helper()
 	if wanGateway == "" {
 		wanGateway = "203.0.113.254"
@@ -90,7 +102,11 @@ func opnsenseNatObserver(t *testing.T, snatMode, wanGateway string, dNatNotFound
 				"wan":{"description":"WAN","dhcp":true,"ipv4":"10.0.0.10/24","ipv4_gateway":%q}
 			}}`, wanGateway))
 		case "/api/interfaces/bridge_settings/search_item":
-			testutil.WriteBody(w, `{"total":1,"rows":[{"uuid":"bridge","members":"lan,wan"}]}`)
+			if bridgeBody == "" {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			testutil.WriteBody(w, bridgeBody)
 		case "/api/firewall/filter/search_rule":
 			testutil.WriteBody(w, `{"total":0,"rows":[]}`)
 		case "/api/interfaces/vlan_settings/search_item":
@@ -100,6 +116,12 @@ func opnsenseNatObserver(t *testing.T, snatMode, wanGateway string, dNatNotFound
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
+}
+
+// opnsenseRoutedDownstreamServer is a routed device (no bridges) whose WAN
+// default gateway is gatewayIP.
+func opnsenseRoutedDownstreamServer(t *testing.T, snatMode, gatewayIP string) *httptest.Server {
+	return opnsenseNatObserverBridges(t, snatMode, gatewayIP, false, routedNoBridges)
 }
 
 func opnsenseDownstreamServer(t *testing.T, snatMode, gatewayIP string) *httptest.Server {
@@ -171,13 +193,16 @@ func TestTopologyServiceReport(t *testing.T) {
 		om := omadaGatewayServer(t)
 		// WAN default gateway matches the Omada gateway address from
 		// omadaGatewayServer — the box is a LAN client, not an egress hop.
-		op := opnsenseDownstreamServer(t, "automatic", "10.0.0.254")
+		op := opnsenseRoutedDownstreamServer(t, "automatic", "10.0.0.254")
 		rep, err := NewTopologyService().Report(context.Background(), TopologyOptions{
 			Omada:    omadaOpts(om),
 			Opnsense: opnsenseOpts(op),
 		})
 		if err != nil {
 			t.Fatalf("Report: %v", err)
+		}
+		if got := rep.Devices[1]; got.Placement != topology.PathOff || got.OnPath {
+			t.Errorf("routed downstream device = %+v, want off_path", got)
 		}
 		if rep.Risk != "multiple_nat_configured" {
 			t.Errorf("risk = %q, want multiple_nat_configured; reason: %s", rep.Risk, rep.Reason)
@@ -186,6 +211,33 @@ func TestTopologyServiceReport(t *testing.T) {
 			t.Errorf("reason %q should say the devices are not on the same egress path", rep.Reason)
 		}
 	})
+
+	// #427: a management route through the managed gateway cannot place a
+	// bridged device, so inline and off-path bridges are indistinguishable.
+	for _, tc := range []struct {
+		name, bridges string
+	}{
+		{"bridged device", bridgedLanWan},
+		{"bridge inventory unavailable", ""},
+	} {
+		t.Run("management route does not place a "+tc.name, func(t *testing.T) {
+			om := omadaGatewayServer(t)
+			op := opnsenseNatObserverBridges(t, "automatic", "10.0.0.254", false, tc.bridges)
+			rep, err := NewTopologyService().Report(context.Background(), TopologyOptions{
+				Omada:    omadaOpts(om),
+				Opnsense: opnsenseOpts(op),
+			})
+			if err != nil {
+				t.Fatalf("Report: %v", err)
+			}
+			if got := rep.Devices[1]; got.Placement != topology.PathUnknown || got.OnPath {
+				t.Errorf("opnsense = %+v, want unknown placement and on_path=false", got)
+			}
+			if rep.Risk != "indeterminate" {
+				t.Errorf("risk = %q, want indeterminate; reason: %s", rep.Risk, rep.Reason)
+			}
+		})
+	}
 
 	t.Run("opnsense alone with disabled mode is no risk", func(t *testing.T) {
 		op := opnsenseNatModeServer(t, "disabled", false)
@@ -517,5 +569,40 @@ func TestTopologyFingerprintMatrix(t *testing.T) {
 	}
 	if wantTotals := []topology.MatrixProviderTotals{{Provider: "opnsense", Wildcard: 1}}; !reflect.DeepEqual(m.Providers, wantTotals) {
 		t.Fatalf("providers = %+v, want %+v", m.Providers, wantTotals)
+	}
+}
+
+// TestTopologyFingerprintUnprovenPlacement pins #427 end to end: with the
+// same management route through the managed gateway, a bridged device
+// carries unknown placement into the fingerprint row, the role stays
+// unknown rather than enforcer, and the matrix flags its counts as
+// unproven. A routed device with the same route is established off-path.
+func TestTopologyFingerprintUnprovenPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		name, bridges string
+		want          topology.PathPlacement
+		wantFlagged   []string
+	}{
+		{"bridged", bridgedLanWan, topology.PathUnknown, []string{"opnsense"}},
+		{"bridge inventory unavailable", "", topology.PathUnknown, []string{"opnsense"}},
+		{"routed", routedNoBridges, topology.PathOff, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep, err := NewTopologyService().Report(t.Context(), TopologyOptions{
+				Omada:    &OmadaOptions{Host: omadaGatewayServer(t).URL, ClientID: "a", ClientSecret: "b", SkipTLSVerify: true},
+				Opnsense: &OpnsenseOptions{Host: opnsenseNatObserverBridges(t, "automatic", "10.0.0.254", false, tc.bridges).URL, APIKey: "key1", APISecret: "secret1", SkipTLSVerify: true},
+				Matrix:   true,
+			})
+			if err != nil || rep.Fingerprint == nil || rep.Fingerprint.Matrix == nil {
+				t.Fatalf("report = %+v, %v", rep, err)
+			}
+			row := rep.Fingerprint.Devices[1]
+			if row.Placement != tc.want || row.ManagedUpstream != "omada" || row.Role == "enforcer" {
+				t.Errorf("opnsense row = %+v, want placement %q, managed upstream omada, and no enforcer role", row, tc.want)
+			}
+			if got := rep.Fingerprint.Matrix.PlacementUnproven; !reflect.DeepEqual(got, tc.wantFlagged) {
+				t.Errorf("PlacementUnproven = %v, want %v", got, tc.wantFlagged)
+			}
+		})
 	}
 }

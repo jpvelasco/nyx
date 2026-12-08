@@ -121,3 +121,28 @@ func TestSelectEdge(t *testing.T) {
 		})
 	}
 }
+
+func TestMatrixFlagUnplaced(t *testing.T) {
+	m := BuildMatrix([]int{10, 20}, nil)
+	m.FlagUnplaced([]FingerprintDevice{
+		{Provider: ProviderOmada, Placement: PathOn},
+		{Provider: ProviderOpnsense, Placement: PathUnknown},
+	})
+	if !reflect.DeepEqual(m.PlacementUnproven, []string{ProviderOpnsense}) {
+		t.Errorf("PlacementUnproven = %v, want [%s]", m.PlacementUnproven, ProviderOpnsense)
+	}
+	clean := BuildMatrix([]int{10, 20}, nil)
+	clean.FlagUnplaced([]FingerprintDevice{{Provider: ProviderOmada, Placement: PathOn}, {Provider: ProviderOpnsense, Placement: PathOff}})
+	if clean.PlacementUnproven != nil {
+		t.Errorf("PlacementUnproven = %v, want none for established placements", clean.PlacementUnproven)
+	}
+}
+
+func TestFingerprintRoleRequiresEstablishedPlacement(t *testing.T) {
+	var d DeviceReport
+	d.Role = RoleNatRouter
+	d.SetPlacement(PathUnknown)
+	if role, _ := FingerprintRole(d, true, false, true); role != "unknown" {
+		t.Errorf("role = %q, want unknown: configured NAT with unproven placement is not an enforcer", role)
+	}
+}

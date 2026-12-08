@@ -10,6 +10,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jpvelasco/nyx/internal/providers"
@@ -105,20 +106,73 @@ type TopologySurface interface {
 	Report(ctx context.Context, opts TopologyOptions) (*TopologyReport, error)
 }
 
+// natOwnerSelection is the NAT owner chosen from the classified topology.
+type natOwnerSelection struct {
+	provider string
+	// found: exactly one on-path NAT router was observed.
+	found bool
+	// ambiguous: two on-path NAT routers (double NAT).
+	ambiguous bool
+	// unplaced: a NAT-configured device has unproven path placement, so it
+	// could be the real owner; no other router may be chosen over it.
+	unplaced bool
+}
+
 // natOwnerFromReport selects the on-path NAT router from the classified
-// topology. It returns the provider name, whether one was found, and
-// whether the path is ambiguous (two on-path NAT routers = double NAT).
-func natOwnerFromReport(rep *TopologyReport) (provider string, found, ambiguous bool) {
+// topology.
+func natOwnerFromReport(rep *TopologyReport) natOwnerSelection {
 	seen := map[string]bool{}
+	var sel natOwnerSelection
 	for i := range rep.Devices {
 		d := &rep.Devices[i]
-		if d.Role != topology.RoleNatRouter || !d.OnPath {
+		if d.Role != topology.RoleNatRouter {
+			continue
+		}
+		if d.Placement == topology.PathUnknown {
+			sel.unplaced = true
+			continue
+		}
+		if !d.OnPath {
 			continue
 		}
 		seen[d.Provider] = true
-		provider = d.Provider
+		sel.provider = d.Provider
 	}
-	return provider, len(seen) > 0, len(seen) > 1
+	sel.found = len(seen) > 0
+	sel.ambiguous = len(seen) > 1
+	return sel
+}
+
+// refusal returns the refused result when the topology cannot authorize
+// the write (verb is "planning" or "applying"), or nil when the selected
+// owner may proceed.
+func (o natOwnerSelection) refusal(rep *TopologyReport, verb string) *PortForwardPlan {
+	switch {
+	case o.ambiguous || topology.DoubleNatRisk(rep.Risk) == topology.RiskDouble:
+		return &PortForwardPlan{
+			Provider: o.provider,
+			Decision: PlaybookDecisionUnsafe,
+			Risk:     rep.Risk,
+			Outcome:  PlaybookOutcomeRefused,
+			Playbook: playbookTrail(rep) + "; refused: double NAT — resolve the topology before " + verb + " a port forward",
+			Warnings: []string{"the topology reports two on-path NAT routers (double NAT); resolve it before " + verb + " a port forward"},
+		}
+	case o.unplaced:
+		return &PortForwardPlan{
+			Decision: PlaybookDecisionIndeterminate,
+			Risk:     rep.Risk,
+			Outcome:  PlaybookOutcomeRefused,
+			Playbook: playbookTrail(rep) + "; refused: a NAT-configured device has unproven egress-path placement, so the NAT owner is ambiguous — establish the path (not just a management route) or use the provider-specific tools",
+		}
+	case !o.found:
+		return &PortForwardPlan{
+			Decision: PlaybookDecisionIndeterminate,
+			Risk:     rep.Risk,
+			Outcome:  PlaybookOutcomeRefused,
+			Playbook: playbookTrail(rep) + "; refused: no on-path NAT router could be determined from the observed facts — fix the topology facts or use the provider-specific tools",
+		}
+	}
+	return nil
 }
 
 // playbookTrail records the decision inputs: the topology signal and the
@@ -126,7 +180,11 @@ func natOwnerFromReport(rep *TopologyReport) (provider string, found, ambiguous 
 func playbookTrail(rep *TopologyReport) string {
 	roles := make([]string, 0, len(rep.Devices))
 	for _, d := range rep.Devices {
-		roles = append(roles, fmt.Sprintf("%s=%s(on_path=%v)", d.Provider, d.Role, d.OnPath))
+		onPath := strconv.FormatBool(d.OnPath)
+		if d.Placement == topology.PathUnknown {
+			onPath = string(topology.PathUnknown)
+		}
+		roles = append(roles, fmt.Sprintf("%s=%s(on_path=%s)", d.Provider, d.Role, onPath))
 	}
 	return fmt.Sprintf("topology: %s; risk=%s", strings.Join(roles, ", "), rep.Risk)
 }
@@ -155,32 +213,17 @@ func (s *PlaybookService) PlanPortForward(ctx context.Context, opts PlaybookOpti
 		return nil, err
 	}
 
-	owner, found, ambiguous := natOwnerFromReport(rep)
-	if ambiguous || topology.DoubleNatRisk(rep.Risk) == topology.RiskDouble {
-		return &PortForwardPlan{
-			Provider: owner,
-			Decision: PlaybookDecisionUnsafe,
-			Risk:     rep.Risk,
-			Outcome:  PlaybookOutcomeRefused,
-			Playbook: playbookTrail(rep) + "; refused: double NAT — resolve the topology before planning a port forward",
-			Warnings: []string{"the topology reports two on-path NAT routers (double NAT); resolve it before planning a port forward"},
-		}, nil
-	}
-	if !found {
-		return &PortForwardPlan{
-			Decision: PlaybookDecisionIndeterminate,
-			Risk:     rep.Risk,
-			Outcome:  PlaybookOutcomeRefused,
-			Playbook: playbookTrail(rep) + "; refused: no on-path NAT router could be determined from the observed facts — fix the topology facts or use the provider-specific tools",
-		}, nil
+	owner := natOwnerFromReport(rep)
+	if refused := owner.refusal(rep, "planning"); refused != nil {
+		return refused, nil
 	}
 
-	plan, err := s.planWithProvider(ctx, owner, opts, req)
+	plan, err := s.planWithProvider(ctx, owner.provider, opts, req)
 	if err != nil {
 		return nil, err
 	}
 	return &PortForwardPlan{
-		Provider:   owner,
+		Provider:   owner.provider,
 		Decision:   PlaybookDecisionNatOwner,
 		Risk:       rep.Risk,
 		Outcome:    plan.Outcome,
@@ -188,7 +231,7 @@ func (s *PlaybookService) PlanPortForward(ctx context.Context, opts PlaybookOpti
 		Before:     plan.Before,
 		Comparison: plan.Comparison,
 		Warnings:   plan.Warnings,
-		Playbook:   playbookTrail(rep) + "; routed to " + owner + " (the on-path NAT router)",
+		Playbook:   playbookTrail(rep) + "; routed to " + owner.provider + " (the on-path NAT router)",
 	}, nil
 }
 
@@ -205,32 +248,17 @@ func (s *PlaybookService) ApplyPortForward(ctx context.Context, opts PlaybookOpt
 		return nil, err
 	}
 
-	owner, found, ambiguous := natOwnerFromReport(rep)
-	if ambiguous || topology.DoubleNatRisk(rep.Risk) == topology.RiskDouble {
-		return &PortForwardPlan{
-			Provider: owner,
-			Decision: PlaybookDecisionUnsafe,
-			Risk:     rep.Risk,
-			Outcome:  PlaybookOutcomeRefused,
-			Playbook: playbookTrail(rep) + "; refused: double NAT — resolve the topology before applying a port forward",
-			Warnings: []string{"the topology reports two on-path NAT routers (double NAT); resolve it before applying a port forward"},
-		}, nil
-	}
-	if !found {
-		return &PortForwardPlan{
-			Decision: PlaybookDecisionIndeterminate,
-			Risk:     rep.Risk,
-			Outcome:  PlaybookOutcomeRefused,
-			Playbook: playbookTrail(rep) + "; refused: no on-path NAT router could be determined from the observed facts — fix the topology facts or use the provider-specific tools",
-		}, nil
+	owner := natOwnerFromReport(rep)
+	if refused := owner.refusal(rep, "applying"); refused != nil {
+		return refused, nil
 	}
 
-	res, err := s.applyWithProvider(ctx, owner, opts, req, dryRun)
+	res, err := s.applyWithProvider(ctx, owner.provider, opts, req, dryRun)
 	if err != nil {
 		return nil, err
 	}
 	return &PortForwardPlan{
-		Provider:   owner,
+		Provider:   owner.provider,
 		Decision:   PlaybookDecisionNatOwner,
 		Risk:       rep.Risk,
 		Outcome:    res.Outcome,
@@ -238,7 +266,7 @@ func (s *PlaybookService) ApplyPortForward(ctx context.Context, opts PlaybookOpt
 		Before:     res.Before,
 		Comparison: res.Comparison,
 		Warnings:   res.Warnings,
-		Playbook:   playbookTrail(rep) + "; routed to " + owner + " (the on-path NAT router)" + fmt.Sprintf("; dry_run=%v", res.DryRun),
+		Playbook:   playbookTrail(rep) + "; routed to " + owner.provider + " (the on-path NAT router)" + fmt.Sprintf("; dry_run=%v", res.DryRun),
 	}, nil
 }
 

@@ -88,7 +88,7 @@ func (s *TopologyService) fingerprint(ctx context.Context, opts TopologyOptions,
 	for _, device := range report.Devices {
 		if device.Provider == topology.ProviderOmada {
 			role, where := topology.FingerprintRole(device, len(omada.gatewayAddresses) > 0, false, report.Omada.HasManagedGateway)
-			fingerprint.Devices = append(fingerprint.Devices, topology.FingerprintDevice{Provider: device.Provider, Role: role, WhereToLook: where, EnforcementRules: omada.ruleCount})
+			fingerprint.Devices = append(fingerprint.Devices, topology.FingerprintDevice{Provider: device.Provider, Role: role, Placement: device.Placement, WhereToLook: where, EnforcementRules: omada.ruleCount})
 			continue
 		}
 		facts := s.appendOpnsenseFingerprint(ctx, *opts.Opnsense, report, device, ifaces, fingerprint)
@@ -103,6 +103,7 @@ func (s *TopologyService) fingerprint(ctx context.Context, opts TopologyOptions,
 			rules = append(rules, opnsenseMatrixRules(opnsense.firewallRules, ifaces, opnsense.vlans, subnets)...)
 		}
 		fingerprint.Matrix = topology.BuildMatrix(segmentVLANs(merged), rules)
+		fingerprint.Matrix.FlagUnplaced(fingerprint.Devices)
 	}
 	if opts.fingerprintScope() == fingerprintDetail {
 		hosts = append(hosts, s.opnsenseHostSightings(ctx, opts.Opnsense, fingerprint)...)
@@ -156,13 +157,6 @@ func segmentVLANs(segments []topology.FingerprintSegment) []int {
 // VLAN observations and gateway subnets for the segment merge.
 func (s *TopologyService) appendOpnsenseFingerprint(ctx context.Context, opts OpnsenseOptions, report *TopologyReport, device topology.DeviceReport, ifaces []OpnsenseInterface, fingerprint *topology.Fingerprint) opnsenseFingerprintFacts {
 	row := topology.FingerprintDevice{Provider: device.Provider, InterfaceCount: len(ifaces)}
-	if report.Omada != nil {
-		upstream := interfaceGateways(ifaces)
-		if addrsOverlap(report.Omada.gatewayIPs, upstream) || addrsOverlap(report.Omada.fingerprint.gatewayAddresses, upstream) {
-			row.ManagedUpstream = topology.ProviderOmada
-			device.OnPath = false
-		}
-	}
 	if ifaces == nil {
 		fingerprint.Warnings = append(fingerprint.Warnings, "OPNsense interface observations unavailable")
 	}
@@ -173,6 +167,17 @@ func (s *TopologyService) appendOpnsenseFingerprint(ctx context.Context, opts Op
 	} else {
 		fingerprint.Warnings = append(fingerprint.Warnings, "OPNsense bridge inventory unavailable")
 	}
+	bridge := hasBridgedForwarding(bridges)
+	if report.Omada != nil {
+		upstream := interfaceGateways(ifaces)
+		if addrsOverlap(report.Omada.gatewayIPs, upstream) || addrsOverlap(report.Omada.fingerprint.gatewayAddresses, upstream) {
+			row.ManagedUpstream = topology.ProviderOmada
+			if device.Placement == topology.PathOn {
+				device.SetPlacement(topology.PlacementFor(true, observedRouting(bridges, err)))
+			}
+		}
+	}
+	row.Placement = device.Placement
 	firewallRules, err := s.Opnsense.ListFirewallRules(ctx, opts)
 	if err == nil {
 		count := len(firewallRules)
@@ -190,7 +195,7 @@ func (s *TopologyService) appendOpnsenseFingerprint(ctx context.Context, opts Op
 			addressed[iface.Device] = iface
 		}
 	}
-	serving, bridge := false, false
+	serving := false
 	facts := opnsenseFingerprintFacts{
 		segments:      make([]topology.SegmentObservation, 0, len(vlans)),
 		vlans:         vlans,
@@ -206,9 +211,6 @@ func (s *TopologyService) appendOpnsenseFingerprint(ctx context.Context, opts Op
 			}
 		}
 		facts.segments = append(facts.segments, segment)
-	}
-	for _, entry := range bridges {
-		bridge = bridge || len(entry.Members) >= 2
 	}
 	nat := report.Opnsense
 	confirmedNAT := nat.OutboundNatMode == topology.NatModeAutomatic || nat.OutboundNatMode == topology.NatModeHybrid || len(nat.SourceNatRules) > 0
