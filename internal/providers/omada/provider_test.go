@@ -661,6 +661,8 @@ func TestProviderInventory(t *testing.T) {
 				{"id":"n1","name":"Trusted","vlan":10,"purpose":"interface","gatewaySubnet":"10.0.0.1/24","deviceMac":"aa:bb:cc:dd:ee:00","dhcpSettingsVO":{"enable":true}},
 				{"id":"n2","name":"IoT","vlan":20,"purpose":"interface","gatewaySubnet":"10.0.1.1/24","deviceMac":"aa:bb:cc:dd:ee:00","dhcpSettingsVO":{"enable":false}}
 			]}`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeEnvelope(w, 0, "", `{"totalRows":2,"data":[
 				{"id":"d1","name":"GW-CORE","model":"GW-CORE","type":"gateway","mac":"aa:bb:cc:dd:ee:00","ip":"10.0.0.254","firmwareVersion":"2.2.3","needUpgrade":true},

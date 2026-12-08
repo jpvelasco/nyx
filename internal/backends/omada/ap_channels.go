@@ -3,6 +3,7 @@ package omada
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -18,31 +19,45 @@ type APChannels struct {
 
 // GetAPChannels inventories managed APs using the two supported per-AP reads.
 func (c *Client) GetAPChannels(ctx context.Context, siteID string) ([]APChannels, error) {
-	rows, _, err := c.APChannelsPage(ctx, siteID, 0, 0)
-	return rows, err
+	window, err := c.APChannelsPage(ctx, siteID, 0, 0)
+	return window.Rows, err
+}
+
+// APChannelsWindow is a window of AP channel rows. Gap is set when the AP
+// enumeration could not be verified complete; an empty Gap means the list
+// is the full census.
+type APChannelsWindow struct {
+	Rows  []APChannels
+	Total int
+	Gap   string
 }
 
 // APChannelsPage fetches per-device details only inside the requested window. Zero limit requests all rows for the CLI.
-func (c *Client) APChannelsPage(ctx context.Context, siteID string, offset, limit int) ([]APChannels, int, error) {
-	devices, err := c.GetDevices(ctx, siteID)
+// Zero APs under an unverified census is an error, never an empty result.
+func (c *Client) APChannelsPage(ctx context.Context, siteID string, offset, limit int) (APChannelsWindow, error) {
+	census, err := c.GetDeviceCensus(ctx, siteID)
 	if err != nil {
-		return nil, 0, err
+		return APChannelsWindow{}, err
 	}
-	aps := slices.DeleteFunc(SortedDevices(devices), func(d Device) bool { return !d.IsAP() })
+	aps := slices.DeleteFunc(SortedDevices(census.Devices), func(d Device) bool { return !d.IsAP() })
 	total := len(aps)
+	if total == 0 && !census.Complete {
+		return APChannelsWindow{}, errors.New("AP enumeration unverified: " + census.Gap)
+	}
 	start := min(max(offset, 0), total)
 	if limit > 0 {
 		aps = aps[:start+min(limit, total-start)]
 	}
-	rows := make([]APChannels, 0, len(aps)-start)
+	window := APChannelsWindow{Rows: make([]APChannels, 0, len(aps)-start), Total: total, Gap: census.Gap}
 	for _, device := range aps[start:] {
 		row, err := c.getAPChannels(ctx, siteID, device)
 		if err != nil {
-			return nil, total, err
+			window.Rows = nil
+			return window, err
 		}
-		rows = append(rows, row)
+		window.Rows = append(window.Rows, row)
 	}
-	return rows, total, nil
+	return window, nil
 }
 
 func (c *Client) getAPChannels(ctx context.Context, siteID string, device Device) (APChannels, error) {

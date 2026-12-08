@@ -40,12 +40,15 @@ func (c *Client) FetchInventory(ctx context.Context, siteID string) (*InventoryS
 		Networks:           nets,
 	}
 
-	devices, err := c.GetDevices(ctx, siteID)
+	census, err := c.GetDeviceCensus(ctx, siteID)
 	if err != nil {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("device inventory unavailable: %v", err))
 	} else {
-		c.observeDeviceFirmware(ctx, siteID, devices)
-		snap.Devices = devices
+		if !census.Complete {
+			snap.Warnings = append(snap.Warnings, census.Gap)
+		}
+		c.observeDeviceFirmware(ctx, siteID, census.Devices)
+		snap.Devices = census.Devices
 	}
 
 	gwList, err := c.FetchACLs(ctx, siteID, ACLTypeGateway)

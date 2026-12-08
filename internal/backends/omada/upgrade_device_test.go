@@ -31,6 +31,8 @@ func TestUpgradeDevice(t *testing.T) {
 						version = "1.1.0"
 					}
 					writeEnvelope(w, 0, "", `[{"mac":"AA-BB-CC-DD-EE-00","firmwareVersion":"`+version+`"}]`)
+				case strings.HasSuffix(r.URL.Path, "/grid/devices/upgradeable"):
+					writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
 				case strings.HasSuffix(r.URL.Path, "/devices/upgrade-file"):
 					file, _, err := r.FormFile("file")
 					if err != nil {
@@ -93,6 +95,8 @@ func TestUpgradeDeviceFailures(t *testing.T) {
 						return
 					}
 					writeEnvelope(w, 0, "", `[{"mac":"AA-BB-CC-DD-EE-00","firmwareVersion":"`+tc.observed+`"}]`)
+				case strings.HasSuffix(r.URL.Path, "/grid/devices/upgradeable"):
+					writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
 				case strings.HasSuffix(r.URL.Path, "/devices/upgrade-file"):
 					writeEnvelope(w, 0, "", `{"fileId":"image"}`)
 				case strings.HasSuffix(r.URL.Path, "/start-manually-upgrade"):

@@ -214,6 +214,17 @@ An Omada `acl_check` with `expect: enforced` can set `expect_bidirectional: true
 (or `false`). A differing controller value fails the assertion. A missing value
 or a matching value whose device application cannot be verified produces a warning.
 
+### Device census
+
+Some controller variants omit access points from `networks/devices`. Nyx unions
+that list by MAC with the paged `grid/devices/upgradeable` census, normalizes
+device types, and shares the result across inventory, AP channel diagnostics, and
+the other device readers. When the census cannot be read, the legacy list is
+kept and coverage is reported as unverified: inventory carries a warning, AP
+channel pages carry a `gap`, and a site with zero APs is an error rather than an
+empty result. Census rows are decoded with the same fields as `networks/devices`;
+verify this against your controller before relying on it.
+
 ### Device firmware lifecycle
 
 Device inventory reports `up_to_date` when current and latest versions agree,

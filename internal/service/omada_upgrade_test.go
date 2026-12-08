@@ -14,6 +14,8 @@ func TestOmadaServiceUpgradeDeviceDryRun(t *testing.T) {
 			writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
 		case "/openapi/v1/abc123/sites":
 			writeOmadaEnvelope(w, 0, `[{"id":"site","name":"HQ"}]`)
+		case "/openapi/v1/abc123/sites/site/grid/devices/upgradeable":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/site/networks/devices":
 			writeOmadaEnvelope(w, 0, `[{"mac":"AA-BB-CC-DD-EE-00","firmwareVersion":"1.0.0"}]`)
 		default:

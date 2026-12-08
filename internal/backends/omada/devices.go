@@ -35,17 +35,87 @@ func (d Device) IsSwitch() bool { return strings.EqualFold(d.Type, "switch") }
 // IsAP reports whether the device is a wireless access point.
 func (d Device) IsAP() bool { return strings.EqualFold(d.Type, "ap") }
 
-// GetDevices returns the managed devices for a site.
+// DeviceCensus is the site's managed devices plus how completely they were
+// enumerated. The legacy networks/devices collection can omit device types
+// (APs) on some controller variants, so completeness is only claimed once
+// the paged grid census has been read and reconciled with it.
+type DeviceCensus struct {
+	Devices []Device
+	// Complete is true when the grid census was read in full.
+	Complete bool
+	// Gap says why completeness is unproven; empty when Complete.
+	Gap string
+}
+
+// GetDevices returns the managed devices for a site from the shared census.
 func (c *Client) GetDevices(ctx context.Context, siteID string) ([]Device, error) {
+	census, err := c.GetDeviceCensus(ctx, siteID)
+	return census.Devices, err
+}
+
+// GetDeviceCensus reads the legacy device list (a failure there is fatal)
+// and unions it by MAC with the paged grid census. A census that cannot be
+// read leaves the legacy list in place and marks coverage unverified; it
+// never turns into "no devices of that type".
+func (c *Client) GetDeviceCensus(ctx context.Context, siteID string) (DeviceCensus, error) {
 	devices, _, err := fetchPaged[Device](ctx, c, fmt.Sprintf("sites/%s/networks/devices", siteID), defaultPageSize)
 	if err != nil {
-		return nil, fmt.Errorf("getting devices for site %s: %w", siteID, err)
+		return DeviceCensus{}, fmt.Errorf("getting devices for site %s: %w", siteID, err)
+	}
+	census := DeviceCensus{Devices: devices, Complete: true}
+	rows, _, err := fetchPaged[Device](ctx, c, fmt.Sprintf("sites/%s/grid/devices/upgradeable", siteID), defaultPageSize)
+	if err != nil {
+		census.Complete = false
+		census.Gap = "device census unavailable; devices missing from the legacy list (such as access points) cannot be ruled out"
+		if isUnsupportedPath(err) {
+			census.Gap = "device census unsupported by this controller; devices missing from the legacy list (such as access points) cannot be ruled out"
+		}
+	} else {
+		census.Devices = mergeDevices(devices, rows)
 	}
 	now := time.Now()
-	for i, device := range devices {
-		devices[i].FirmwareStatus, devices[i].FirmwareAdvisory = classifyDeviceFirmware(device, firmwareInfo{Current: device.FirmwareVersion, Latest: device.LatestVersion}, now)
+	for i := range census.Devices {
+		device := &census.Devices[i]
+		device.Type = strings.ToLower(strings.TrimSpace(device.Type))
+		device.FirmwareStatus, device.FirmwareAdvisory = classifyDeviceFirmware(*device, firmwareInfo{Current: device.FirmwareVersion, Latest: device.LatestVersion}, now)
 	}
-	return devices, nil
+	return census, nil
+}
+
+// mergeDevices unions rows into base by normalized MAC. A base row keeps its
+// values and only gains fields it lacks; rows without a MAC are kept as-is.
+func mergeDevices(base, rows []Device) []Device {
+	index := make(map[string]int, len(base))
+	for i, d := range base {
+		if mac := NormalizeMAC(d.MAC); mac != "" {
+			index[mac] = i
+		}
+	}
+	for _, row := range rows {
+		mac := NormalizeMAC(row.MAC)
+		i, seen := index[mac]
+		if mac == "" || !seen {
+			if mac != "" {
+				index[mac] = len(base)
+			}
+			base = append(base, row)
+			continue
+		}
+		fillDevice(&base[i], row)
+	}
+	return base
+}
+
+func fillDevice(dst *Device, src Device) {
+	for _, f := range []struct{ dst, src *string }{
+		{&dst.Name, &src.Name}, {&dst.Model, &src.Model}, {&dst.Type, &src.Type}, {&dst.IP, &src.IP},
+		{&dst.FirmwareVersion, &src.FirmwareVersion}, {&dst.LatestVersion, &src.LatestVersion},
+		{&dst.ShowModel, &src.ShowModel}, {&dst.CompoundModel, &src.CompoundModel},
+	} {
+		if strings.TrimSpace(*f.dst) == "" {
+			*f.dst = *f.src
+		}
+	}
 }
 
 // boundGatewayDevice resolves the managed gateway a network's LAN is bound

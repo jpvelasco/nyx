@@ -45,6 +45,8 @@ func TestOmadaServiceInventory(t *testing.T) {
 			writeOmadaEnvelope(w, 0, `{"totalRows":2,"data":[
 				{"id":"n1","name":"Trusted","purpose":"lan","vlan":10,"gatewaySubnet":"10.0.10.1/24","deviceMac":"aa:bb:cc:dd:ee:00","dhcpSettingsVO":{"enable":true}},
 				{"id":"n2","name":"IoT","purpose":"lan","vlan":20,"gatewaySubnet":"10.0.20.1/24","deviceMac":"aa:bb:cc:dd:ee:00","dhcpSettingsVO":{"enable":false}}]}`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeOmadaEnvelope(w, 0, `[
 				{"id":"d1","name":"GW-CORE","model":"GW-CORE","type":"gateway","mac":"aa:bb:cc:dd:ee:00","ip":"10.0.0.254","firmwareVersion":"2.2.3","needUpgrade":true},
@@ -210,6 +212,8 @@ func TestOmadaServiceListAPChannels_EmptySite(t *testing.T) {
 			writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
 		case "/openapi/v1/abc123/sites":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"siteId":"s1","name":"HQ"}]}`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeOmadaEnvelope(w, 0, `[{"type":"gateway","name":"gateway"}]`)
 		default:
@@ -665,6 +669,8 @@ func TestOmadaServiceImport(t *testing.T) {
 			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/acls/osw-acls":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"a1","description":"Block IoT","status":true,"policy":0,"sourceType":"network","sourceIds":["n2"],"destinationType":"network","destinationIds":["n1"],"index":1}]}`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeOmadaEnvelope(w, 0, `[{"id":"d1","name":"GW-CORE","model":"GW-CORE","type":"gateway","mac":"aa:bb:cc:dd:ee:00","ip":"10.0.0.254"}]`)
 		case "/openapi/v1/abc123/sites/s1/networks/client":
@@ -729,6 +735,8 @@ func TestOmadaServiceImport_Warnings(t *testing.T) {
 		case "/openapi/v1/abc123/sites/s1/networks/client":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"mac":"aa:bb:cc:dd:ee:ff","name":"NAS-01","type":"wired"}]}`)
 		case "/openapi/v1/abc123/sites/s1/setting/service/dhcp/user-list":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
+		case "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
 			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
 			writeOmadaEnvelope(w, 0, `[]`)

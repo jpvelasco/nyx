@@ -67,6 +67,8 @@ func omadaPortBaseHandler(t *testing.T, st *omadaPortState) http.HandlerFunc {
 			writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
 		case path == "/openapi/v1/abc123/sites":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}`)
+		case path == "/openapi/v1/abc123/sites/s1/grid/devices/upgradeable":
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case path == "/openapi/v1/abc123/sites/s1/lan-networks":
 			st.networksSeen++
 			if st.NetworksFailAfter > 0 && st.networksSeen >= st.NetworksFailAfter {

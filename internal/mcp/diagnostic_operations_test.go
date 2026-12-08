@@ -109,6 +109,8 @@ func TestOmadaDiagnosticPrivacyAndEmpty(t *testing.T) {
 			body = `{"accessToken":"fixture-token"}`
 		case "/openapi/v1/fixture/sites":
 			body = `[{"id":"site","name":"management"}]`
+		case "/openapi/v1/fixture/sites/site/grid/devices/upgradeable":
+			body = `{"totalRows":0,"data":[]}`
 		case "/openapi/v1/fixture/sites/site/networks/devices":
 			body = `[{"name":"access-point.example","type":"AP","mac":"02-00-00-00-00-01"}]`
 		case "/openapi/v1/fixture/sites/site/aps/02-00-00-00-00-01/radios":

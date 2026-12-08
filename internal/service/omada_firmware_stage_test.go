@@ -21,6 +21,8 @@ func TestStagedFirmwareBindingAndReboot(t *testing.T) {
 			writeOmadaEnvelope(w, 0, `{"accessToken":"fixture"}`)
 		case strings.HasSuffix(r.URL.Path, "/sites"):
 			writeOmadaEnvelope(w, 0, `[{"id":"site","name":"management"},{"id":"other","name":"trusted"}]`)
+		case strings.HasSuffix(r.URL.Path, "/grid/devices/upgradeable"):
+			writeOmadaEnvelope(w, 0, `{"totalRows":0,"data":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/networks/devices"):
 			if identityMissing.Load() {
 				writeOmadaEnvelope(w, 0, `[{"mac":"AA-BB-CC-DD-EE-00","firmwareVersion":"fixture-current"}]`)
