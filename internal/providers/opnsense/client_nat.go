@@ -3,6 +3,7 @@ package opnsense
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -127,21 +128,72 @@ func (c *Client) natRules(ctx context.Context, path, decodeErr string) ([]NatRul
 	return out, nil
 }
 
-// GetFirewallRule returns a single firewall rule by UUID
-// (GET /api/firewall/filter/get_rule/$uuid).
+// ErrFirewallRuleNotFound reports that the detail endpoint holds no record
+// for an identifier: the rule is absent, or it is an automatic/runtime rule
+// that only appears in the listing and has no editable configuration record.
+var ErrFirewallRuleNotFound = errors.New("resource not found")
+
+// GetFirewallRule returns a single firewall rule by configuration UUID
+// (GET /api/firewall/filter/get_rule/$uuid). The record may arrive bare or
+// wrapped in a "rule" envelope; an empty array/object means no record exists
+// and is reported as ErrFirewallRuleNotFound rather than a decoder failure.
 func (c *Client) GetFirewallRule(ctx context.Context, uuid string) (*FirewallRule, error) {
+	if uuid == "" || strings.TrimSpace(uuid) != uuid || strings.ContainsAny(uuid, "/?#\\%") || strings.Contains(uuid, "..") {
+		return nil, errors.New("invalid firewall rule identifier: pass the uuid returned by opnsense_list_firewall_rules")
+	}
 	resp, err := c.do(ctx, http.MethodGet, "/firewall/filter/get_rule/"+uuid, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
-	var rule FirewallRule
-	if err := json.NewDecoder(resp.Body).Decode(&rule); err != nil {
+	var envelope json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
 		return nil, fmt.Errorf("decoding firewall rule response: %w", err)
 	}
-	rule.Disabled = rule.Enabled != "1"
+	record, err := firewallRuleRecord(envelope)
+	if err != nil {
+		return nil, err
+	}
+	if record == nil {
+		return nil, fmt.Errorf("%w: firewall rule %q has no detail record — it is absent or an automatic/runtime rule; only configured rules can be fetched", ErrFirewallRuleNotFound, uuid)
+	}
+	rule, err := decodeFirewallRule(record)
+	if err != nil {
+		return nil, fmt.Errorf("malformed firewall rule detail: %w", err)
+	}
+	if rule.RuleUUID == "" {
+		rule.RuleUUID = uuid
+	} else if rule.RuleUUID != uuid {
+		return nil, fmt.Errorf("malformed firewall rule detail: response describes a different rule than requested")
+	}
 	return &rule, nil
+}
+
+// firewallRuleRecord unwraps a detail response to the rule object. It returns
+// nil for an empty record and an error for any shape that is not an object.
+func firewallRuleRecord(raw json.RawMessage) (json.RawMessage, error) {
+	var wrapped struct {
+		Rule json.RawMessage `json:"rule"`
+	}
+	if json.Unmarshal(raw, &wrapped) == nil && wrapped.Rule != nil {
+		raw = wrapped.Rule
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) == nil {
+		if len(obj) == 0 {
+			return nil, nil
+		}
+		return raw, nil
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil && len(list) == 0 {
+		return nil, nil
+	}
+	if string(raw) == "null" {
+		return nil, nil
+	}
+	return nil, errors.New("malformed firewall rule detail: expected a rule object or an empty record")
 }
 
 // GetPortForwardRules returns all destination NAT (port forward) rules
