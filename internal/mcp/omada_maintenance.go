@@ -14,6 +14,7 @@ func maintenanceBindings() []operationBinding {
 	var bindings []operationBinding
 	add := func(name, desc string, props map[string]propSchema, required []string, call func(context.Context, service.OmadaOptions, map[string]interface{}) (any, error)) {
 		props["profile"] = propSchema{Type: "string", Description: "Configured Omada credential profile, including site"}
+		withControllerTLS(props)
 		schema := inputSchema{Type: "object", Properties: props, Required: required}
 		bindings = append(bindings, operationBinding{tool: tool{Name: name, Description: desc, InputSchema: schema}, call: func(s *Server, ctx context.Context, args map[string]interface{}) toolDispatchResult {
 			for k, value := range args {
@@ -42,17 +43,16 @@ func maintenanceBindings() []operationBinding {
 					return errResult(k + " is required")
 				}
 			}
-			opts, msg := s.omadaOptionsFromArgs(map[string]interface{}{"profile": argString(args, "profile")}, true)
+			opts, msg := s.omadaProfileOptions(args)
 			if msg != "" {
 				return errResult("configure credentials for the selected Omada profile")
 			}
 			if opts.Site == "" {
 				return errResult("configure an explicit site for the selected Omada profile")
 			}
-			opts.CACertPath = s.env("NYX_OMADA_CA_CERT")
 			res, err := call(ctx, opts, args)
 			if err != nil {
-				return errResult("maintenance operation was not verified; check the selected profile, target, parameters and permissions")
+				return errResult("maintenance operation was not verified (" + service.DiagnosticAccess(err) + "); check the selected profile, target, parameters, TLS trust and permissions")
 			}
 			return okResult(toJSON(res))
 		}})

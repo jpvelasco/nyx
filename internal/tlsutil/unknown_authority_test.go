@@ -1,6 +1,7 @@
 package tlsutil
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -49,5 +50,25 @@ func TestAnnotate_FmtWrapped(t *testing.T) {
 	}
 	if !strings.Contains(got.Error(), Hint) {
 		t.Errorf("missing hint in %q", got)
+	}
+}
+
+func TestIsVerificationFailure(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"unknown authority": {fmt.Errorf("get: %w", x509.UnknownAuthorityError{}), true},
+		"expired chain":     {fmt.Errorf("get: %w", x509.CertificateInvalidError{Reason: x509.Expired}), true},
+		"name mismatch":     {fmt.Errorf("get: %w", x509.HostnameError{}), true},
+		"verification":      {fmt.Errorf("get: %w", &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), true},
+		"connection reset":  {errors.New("connection reset"), false},
+		"nil":               {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := IsVerificationFailure(tc.err); got != tc.want {
+				t.Errorf("IsVerificationFailure = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

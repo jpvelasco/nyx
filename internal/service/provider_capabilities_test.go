@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -66,7 +69,7 @@ func TestCapabilityReport(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
 		want string
-	}{{permissionStatus(http.StatusForbidden), "permission_denied"}, {permissionStatus(http.StatusUnauthorized), "authentication_failed"}, {permissionStatus(http.StatusNotFound), "unsupported"}, {errors.New("fixture-secret"), "unavailable"}} {
+	}{{permissionStatus(http.StatusForbidden), "permission_denied"}, {permissionStatus(http.StatusUnauthorized), "authentication_failed"}, {permissionStatus(http.StatusNotFound), "unsupported"}, {errors.New("fixture-secret"), "unavailable"}, {fmt.Errorf("get: %w", x509.UnknownAuthorityError{}), "tls_verification_failed"}, {&net.OpError{Op: "dial", Err: errors.New("refused")}, "transport_error"}} {
 		adapter.Err = tc.err
 		row := report(CapabilityOptions{Observe: true, Profile: "routing"})
 		encoded, err := json.Marshal(row)

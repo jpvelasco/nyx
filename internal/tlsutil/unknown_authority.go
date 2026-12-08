@@ -2,6 +2,7 @@
 package tlsutil
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -27,4 +28,16 @@ func Annotate(err error) error {
 func IsUnknownAuthority(err error) bool {
 	var ua x509.UnknownAuthorityError
 	return errors.As(err, &ua)
+}
+
+// IsVerificationFailure reports whether err is (or unwraps to) a server
+// certificate verification failure: an unknown authority, an invalid or
+// expired chain, or a name mismatch.
+func IsVerificationFailure(err error) bool {
+	var (
+		verify  *tls.CertificateVerificationError
+		invalid x509.CertificateInvalidError
+		host    x509.HostnameError
+	)
+	return IsUnknownAuthority(err) || errors.As(err, &verify) || errors.As(err, &invalid) || errors.As(err, &host)
 }

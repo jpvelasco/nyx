@@ -1120,6 +1120,26 @@ func controllerTLS(args map[string]interface{}, fallbackCA string) (bool, string
 	return argBoolDefault(args, "skip_tls_verify", false), cmp.Or(argString(args, "ca_cert_path"), fallbackCA)
 }
 
+// omadaProfileOptions resolves a read confined to a configured Omada
+// profile: only "profile" and the per-call TLS controls are taken from
+// args, never a host or credential. Trust precedence: the call's
+// ca_cert_path, then NYX_OMADA_CA_CERT; an empty value never replaces a
+// configured CA. skip_tls_verify applies to this call only and defaults
+// to verified.
+func (s *Server) omadaProfileOptions(args map[string]interface{}) (service.OmadaOptions, string) {
+	opts, msg := s.omadaOptionsFromArgs(map[string]interface{}{"profile": argString(args, "profile")}, true)
+	opts.SkipTLSVerify, opts.CACertPath = controllerTLS(args, s.env("NYX_OMADA_CA_CERT"))
+	return opts, msg
+}
+
+// opnsenseProfileOptions is omadaProfileOptions for OPNsense, falling
+// back to NYX_OPNSENSE_CA_CERT.
+func (s *Server) opnsenseProfileOptions(args map[string]interface{}) (service.OpnsenseOptions, string) {
+	opts, msg := s.opnsenseOptionsFromArgs(map[string]interface{}{"profile": argString(args, "profile")}, true)
+	opts.SkipTLSVerify, opts.CACertPath = controllerTLS(args, s.env("NYX_OPNSENSE_CA_CERT"))
+	return opts, msg
+}
+
 // portForwardToolSchema returns the composed port-forward playbook
 // schema (#140): the provider-neutral rule intent plus both providers'
 // optional credential sets (at least one must resolve, like the topology

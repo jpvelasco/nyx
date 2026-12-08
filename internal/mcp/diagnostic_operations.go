@@ -11,12 +11,14 @@ import (
 	"github.com/jpvelasco/nyx/internal/snapshot"
 )
 
-// diagnosticBinding confines reads to configured connections with operator-managed TLS trust.
+// diagnosticBinding confines reads to configured connections; TLS trust is the
+// operator's CA unless the call names its own CA or an explicit bypass.
 func diagnosticBinding(name, description string, props map[string]propSchema, read func(*Server, context.Context, map[string]interface{}) toolDispatchResult) operationBinding {
 	if props == nil {
 		props = map[string]propSchema{}
 	}
 	props["profile"] = propSchema{Type: "string", Description: "Configured provider connection profile (default: default)"}
+	withControllerTLS(props)
 	return operationBinding{tool: tool{Name: name, Description: description, InputSchema: inputSchema{Type: "object", Properties: props}}, call: func(s *Server, ctx context.Context, args map[string]interface{}) toolDispatchResult {
 		for k, value := range args {
 			p, ok := props[k]
@@ -38,12 +40,6 @@ func diagnosticBinding(name, description string, props map[string]propSchema, re
 	}}
 }
 
-func (s *Server) omadaDiagnosticOptions(args map[string]interface{}) (service.OmadaOptions, string) {
-	opts, msg := s.omadaOptionsFromArgs(map[string]interface{}{"profile": argString(args, "profile")}, true)
-	opts.CACertPath = s.env("NYX_OMADA_CA_CERT")
-	return opts, msg
-}
-
 // Diagnostic reads share the typed service methods used by the CLI and return a bounded page to MCP.
 func diagnosticBindings() []operationBinding {
 	type omadaRead func(context.Context, service.OmadaOptions, map[string]interface{}, diagnosticWindow) (any, error)
@@ -58,7 +54,7 @@ func diagnosticBindings() []operationBinding {
 			if err != nil {
 				return errResult(err.Error())
 			}
-			opts, msg := s.omadaDiagnosticOptions(args)
+			opts, msg := s.omadaProfileOptions(args)
 			if msg != "" {
 				return errResult("configure the selected Omada profile")
 			}
@@ -107,7 +103,7 @@ func diagnosticBindings() []operationBinding {
 			return diagnosticRows(changes, w), nil
 		}),
 		diagnosticBinding("omada_controller_firmware", "Read the hardware controller's running version and vendor update status.", nil, func(s *Server, ctx context.Context, args map[string]interface{}) toolDispatchResult {
-			opts, msg := s.omadaDiagnosticOptions(args)
+			opts, msg := s.omadaProfileOptions(args)
 			if msg != "" {
 				return errResult("configure the selected Omada profile")
 			}
@@ -167,11 +163,10 @@ func stateInspectionBinding() operationBinding {
 		"page": {Type: "integer", Description: "Page number, starting at 1"}, "page_size": {Type: "integer", Description: "Rows per page (default 50, maximum 200)"}, "include_private_details": {Type: "boolean", Description: "Include raw state rows with endpoints and identifiers"},
 	}
 	return diagnosticBinding("opnsense_query_states", "Inspect one page of the firewall state table scoped to a search or rule ID.", props, func(s *Server, ctx context.Context, args map[string]interface{}) toolDispatchResult {
-		opts, msg := s.opnsenseOptionsFromArgs(map[string]interface{}{"profile": argString(args, "profile")}, true)
+		opts, msg := s.opnsenseProfileOptions(args)
 		if msg != "" {
 			return errResult("configure the selected OPNsense profile")
 		}
-		opts.CACertPath = s.env("NYX_OPNSENSE_CA_CERT")
 		q := opnsense.StateQuery{Search: strings.TrimSpace(argString(args, "search")), RuleID: strings.TrimSpace(argString(args, "rule_id"))}
 		if q.Search == "" && q.RuleID == "" {
 			return errResult("supply a search or rule_id to scope state inspection")
