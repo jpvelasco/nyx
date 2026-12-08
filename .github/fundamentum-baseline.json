@@ -1,4 +1,28 @@
 {
+  "labels": [
+    {
+      "name": "priority:critical",
+      "present": false
+    },
+    {
+      "name": "priority:high",
+      "present": true,
+      "color": "b60205",
+      "description": "Fix immediately - false security verdicts or data loss"
+    },
+    {
+      "name": "priority:medium",
+      "present": true,
+      "color": "fbca04",
+      "description": "Fix soon - wrong result in real scenarios"
+    },
+    {
+      "name": "priority:low",
+      "present": true,
+      "color": "0e8a16",
+      "description": "Fix when convenient - robustness or edge case"
+    }
+  ],
   "version": 1,
   "owner": "jpvelasco",
   "repo": "nyx",
@@ -43,9 +67,7 @@
           {
             "parameters": {
               "allowed_merge_methods": [
-                "merge",
-                "squash",
-                "rebase"
+                "squash"
               ],
               "dismiss_stale_reviews_on_push": false,
               "require_code_owner_review": false,
