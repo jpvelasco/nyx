@@ -177,8 +177,8 @@ func (s SegmentService) Reconcile(ctx context.Context, opts PlaybookOptions, r S
 	if err != nil {
 		return nil, err
 	}
-	owner, found, ambiguous := natOwnerFromReport(topo)
-	if !found || ambiguous || owner != "opnsense" || topology.DoubleNatRisk(topo.Risk) == topology.RiskDouble {
+	owner := natOwnerFromReport(topo)
+	if !owner.found || owner.ambiguous || owner.unplaced || owner.provider != "opnsense" || topology.DoubleNatRisk(topo.Risk) == topology.RiskDouble {
 		return nil, errors.New("routing owner is uncertain; select the segment router manually")
 	}
 	report := &SegmentReport{Role: r.Role, DryRun: dry, Management: "Preserve existing assignments and filter rules. Block this source subnet from management before configuring client access."}

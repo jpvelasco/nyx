@@ -115,11 +115,16 @@ func (s *TopologyService) Report(ctx context.Context, opts TopologyOptions) (*To
 			OneToOneRules:    len(nat.OneToOneRules),
 		}
 		// Path membership is best-effort: a missing interfaces read
-		// leaves the device on-path (conservative). Addresses stay
-		// in this function — they never enter DeviceFacts.
+		// leaves the device on-path (conservative). A default route
+		// through the managed gateway only places a device that is
+		// observed routing; a bridged one stays unplaced (#427).
+		// Addresses stay in this function — they never enter
+		// DeviceFacts.
 		opnsenseInterfaces, _ = s.Opnsense.ListInterfaces(ctx, *opts.Opnsense)
 		if omadaFacts != nil && addrsOverlap(omadaFacts.gatewayIPs, interfaceGateways(opnsenseInterfaces)) {
-			opnsenseFacts.DownstreamOfManagedGateway = true
+			opnsenseFacts.DefaultRouteViaManagedGateway = true
+			bridges, err := s.Opnsense.ListBridges(ctx, *opts.Opnsense)
+			opnsenseFacts.RoutedForwarding = observedRouting(bridges, err)
 		}
 		facts = append(facts, opnsenseFacts)
 	}
@@ -132,6 +137,23 @@ func (s *TopologyService) Report(ctx context.Context, opts TopologyOptions) (*To
 		rep.Fingerprint = s.fingerprint(ctx, opts, rep, opnsenseInterfaces)
 	}
 	return rep, nil
+}
+
+// hasBridgedForwarding reports whether any bridge joins two or more
+// members, so frames can be forwarded between them at layer 2.
+func hasBridgedForwarding(bridges []OpnsenseBridge) bool {
+	for _, b := range bridges {
+		if len(b.Members) >= 2 {
+			return true
+		}
+	}
+	return false
+}
+
+// observedRouting reports whether the bridge inventory was read and shows
+// no forwarding bridge. An unreadable inventory proves nothing.
+func observedRouting(bridges []OpnsenseBridge, err error) bool {
+	return err == nil && !hasBridgedForwarding(bridges)
 }
 
 // interfaceGateways collects the default-gateway addresses advertised on

@@ -77,7 +77,7 @@ func TestBuildReportRisk(t *testing.T) {
 		}, RiskDouble},
 		{"two routers but one is a LAN client", []DeviceFacts{
 			{Provider: ProviderOmada, HasManagedGateway: true},
-			{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DownstreamOfManagedGateway: true},
+			{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DefaultRouteViaManagedGateway: true, RoutedForwarding: true},
 		}, RiskMultipleConfigured},
 		{"omada router plus transparent opnsense", []DeviceFacts{
 			{Provider: ProviderOmada, HasManagedGateway: true},
@@ -92,7 +92,7 @@ func TestBuildReportRisk(t *testing.T) {
 		}, RiskDouble},
 		{"router plus downstream indeterminate", []DeviceFacts{
 			{Provider: ProviderOmada, HasManagedGateway: true},
-			{Provider: ProviderOpnsense, OutboundNatMode: "disabled", SourceNatRules: 1, DownstreamOfManagedGateway: true},
+			{Provider: ProviderOpnsense, OutboundNatMode: "disabled", SourceNatRules: 1, DefaultRouteViaManagedGateway: true, RoutedForwarding: true},
 		}, RiskMultipleConfigured},
 		{"indeterminate only", []DeviceFacts{
 			{Provider: ProviderOpnsense, OutboundNatMode: "disabled", SourceNatRules: 1},
@@ -140,7 +140,7 @@ func TestBuildReportRisk(t *testing.T) {
 func TestBuildReportRisk_DownstreamReason(t *testing.T) {
 	rep := BuildReport([]DeviceFacts{
 		{Provider: ProviderOmada, HasManagedGateway: true},
-		{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DownstreamOfManagedGateway: true},
+		{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DefaultRouteViaManagedGateway: true, RoutedForwarding: true},
 	})
 	if rep.Risk != RiskMultipleConfigured {
 		t.Fatalf("risk = %q, want %q", rep.Risk, RiskMultipleConfigured)
@@ -157,9 +157,9 @@ func TestBuildReportRisk_DownstreamReason(t *testing.T) {
 // can see why it was excluded from the egress verdict.
 func TestClassify_DownstreamEvidence(t *testing.T) {
 	_, evidence := Classify(DeviceFacts{
-		Provider:                   ProviderOpnsense,
-		OutboundNatMode:            "automatic",
-		DownstreamOfManagedGateway: true,
+		Provider:                      ProviderOpnsense,
+		OutboundNatMode:               "automatic",
+		DefaultRouteViaManagedGateway: true, RoutedForwarding: true,
 	})
 	joined := strings.Join(evidence, " ")
 	if !strings.Contains(joined, "LAN client") {
@@ -207,7 +207,7 @@ func TestReportEvidenceNeverLeaksPII(t *testing.T) {
 func TestBuildReportOnPathFlags(t *testing.T) {
 	rep := BuildReport([]DeviceFacts{
 		{Provider: ProviderOmada, HasManagedGateway: true},
-		{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DownstreamOfManagedGateway: true},
+		{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DefaultRouteViaManagedGateway: true, RoutedForwarding: true},
 	})
 	var gateway, downstream *DeviceReport
 	for i := range rep.Devices {
@@ -226,5 +226,81 @@ func TestBuildReportOnPathFlags(t *testing.T) {
 	}
 	if downstream.OnPath {
 		t.Error("a LAN-side appliance is not on the egress path")
+	}
+}
+
+// TestPlacement pins when a management default route proves a device is
+// off the egress path (#427): only when the device is observed routing. A
+// bridged device, or one whose forwarding mode is unobserved, keeps its
+// placement unknown.
+func TestPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		facts DeviceFacts
+		want  PathPlacement
+	}{
+		{"no route evidence", DeviceFacts{}, PathOn},
+		{"routed behind the managed gateway", DeviceFacts{DefaultRouteViaManagedGateway: true, RoutedForwarding: true}, PathOff},
+		{"bridged or unobserved forwarding", DeviceFacts{DefaultRouteViaManagedGateway: true}, PathUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.facts.Placement(); got != tc.want {
+				t.Errorf("Placement() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestBuildReportUnknownPlacement: a NAT-configured device whose management
+// route points at the managed gateway but whose forwarding is not observed
+// as routed must not be classified off-path (#427). The verdict stays
+// indeterminate, the path claim stays explicit, and the device is not
+// reported on_path.
+func TestBuildReportUnknownPlacement(t *testing.T) {
+	rep := BuildReport([]DeviceFacts{
+		{Provider: ProviderOmada, HasManagedGateway: true},
+		{Provider: ProviderOpnsense, OutboundNatMode: "automatic", DefaultRouteViaManagedGateway: true},
+	})
+	if rep.Risk != RiskIndeterminate {
+		t.Fatalf("risk = %q, want %q; reason: %s", rep.Risk, RiskIndeterminate, rep.Reason)
+	}
+	if !strings.Contains(rep.Reason, "placement") {
+		t.Errorf("reason %q should say path placement is unproven", rep.Reason)
+	}
+	opn := rep.Devices[1]
+	if opn.Placement != PathUnknown || opn.OnPath {
+		t.Errorf("opnsense placement = %q on_path = %v, want unknown/false", opn.Placement, opn.OnPath)
+	}
+	if joined := strings.Join(opn.Evidence, " "); !strings.Contains(joined, "does not establish") {
+		t.Errorf("evidence %v should say the management route does not establish placement", opn.Evidence)
+	}
+	if rep.Devices[0].Placement != PathOn || !rep.Devices[0].OnPath {
+		t.Errorf("gateway = %+v, want on_path", rep.Devices[0])
+	}
+}
+
+// TestBuildReportPlacementDoesNotHideDoubleNAT: unknown placement never
+// downgrades a proven on-path double NAT, and a routed off-path device
+// keeps the multiple_nat_configured verdict.
+func TestBuildReportPlacementDoesNotHideDoubleNAT(t *testing.T) {
+	rep := BuildReport([]DeviceFacts{
+		{Provider: ProviderOmada, HasManagedGateway: true},
+		{Provider: ProviderOpnsense, OutboundNatMode: "automatic"},
+	})
+	if rep.Risk != RiskDouble {
+		t.Errorf("risk = %q, want %q", rep.Risk, RiskDouble)
+	}
+}
+
+// TestBuildReportDisabledNatUnknownPlacement: a bridge-mode device with no
+// NAT configured and unknown placement adds no NAT claim, so the verdict
+// stays none.
+func TestBuildReportDisabledNatUnknownPlacement(t *testing.T) {
+	rep := BuildReport([]DeviceFacts{
+		{Provider: ProviderOmada, HasManagedGateway: true},
+		{Provider: ProviderOpnsense, OutboundNatMode: "disabled", DefaultRouteViaManagedGateway: true},
+	})
+	if rep.Risk != RiskNone {
+		t.Errorf("risk = %q, want %q; reason: %s", rep.Risk, RiskNone, rep.Reason)
 	}
 }

@@ -75,11 +75,51 @@ type DeviceFacts struct {
 	// (Omada). A managed gateway is a router that source-NATs its LANs.
 	HasManagedGateway bool
 
-	// DownstreamOfManagedGateway is true when this device's WAN default
-	// gateway is the managed gateway — it is a LAN client, not an egress
-	// hop. The comparison happens in the service layer; addresses never
+	// DefaultRouteViaManagedGateway is true when this device's default
+	// route points at the managed gateway. For a routed device that makes
+	// it a LAN client; for a bridged one it is management-plane evidence
+	// only. The comparison happens in the service layer; addresses never
 	// enter these facts.
-	DownstreamOfManagedGateway bool
+	DefaultRouteViaManagedGateway bool
+
+	// RoutedForwarding is true only when the service observed that the
+	// device routes rather than bridges. The zero value (bridged, or the
+	// bridge inventory was unreadable) keeps path placement unproven.
+	RoutedForwarding bool
+}
+
+// PathPlacement is how confidently a device is placed on the inferred
+// egress path.
+type PathPlacement string
+
+const (
+	// PathOn: no evidence places the device behind the managed gateway.
+	PathOn PathPlacement = "on_path"
+	// PathOff: the device routes and its default route points at the
+	// managed gateway, so it is a LAN client, not an egress hop.
+	PathOff PathPlacement = "off_path"
+	// PathUnknown: a management route points at the managed gateway but
+	// the device is bridged (or its forwarding mode is unobserved), so
+	// neither inline nor off-path placement is established.
+	PathUnknown PathPlacement = "unknown"
+)
+
+// Placement derives path placement from the route and forwarding facts.
+func (f DeviceFacts) Placement() PathPlacement {
+	return PlacementFor(f.DefaultRouteViaManagedGateway, f.RoutedForwarding)
+}
+
+// PlacementFor is Placement over the two facts it needs, for callers that
+// observe them separately.
+func PlacementFor(routeViaManagedGateway, routed bool) PathPlacement {
+	switch {
+	case !routeViaManagedGateway:
+		return PathOn
+	case routed:
+		return PathOff
+	default:
+		return PathUnknown
+	}
 }
 
 // explicitNatReports counts the explicit NAT rules and reports the breakdown.
@@ -133,8 +173,11 @@ func Classify(f DeviceFacts) (NatRole, []string) {
 	default:
 		role, evidence = RoleUnknown, []string{"unknown provider: cannot classify"}
 	}
-	if f.DownstreamOfManagedGateway {
+	switch f.Placement() {
+	case PathOff:
 		evidence = append(evidence, "WAN default gateway points at the managed gateway (LAN client, not an egress hop)")
+	case PathUnknown:
+		evidence = append(evidence, "default route points at the managed gateway, but it does not establish path placement for a bridged or unobserved-forwarding device")
 	}
 	return role, evidence
 }
@@ -232,34 +275,51 @@ type Report struct {
 type DeviceReport struct {
 	Provider string  `json:"provider"`
 	Role     NatRole `json:"role"`
-	// OnPath reports whether the device sits on the inferred egress path
-	// (a LAN-side appliance whose WAN points at the managed gateway is a
-	// downstream client, not an egress NAT). Consumers like the
-	// port-forward playbook select the NAT owner from on-path devices.
-	OnPath   bool     `json:"on_path"`
-	Evidence []string `json:"evidence"`
+	// OnPath reports whether the device is established on the inferred
+	// egress path (a LAN-side appliance whose WAN points at the managed
+	// gateway is a downstream client, not an egress NAT). It is false for
+	// unknown placement: absence of proof is not a path claim either way.
+	// Consumers like the port-forward playbook select the NAT owner from
+	// on-path devices only.
+	OnPath bool `json:"on_path"`
+	// Placement carries the confidence behind OnPath.
+	Placement PathPlacement `json:"placement"`
+	Evidence  []string      `json:"evidence"`
+}
+
+// SetPlacement records a placement and keeps OnPath consistent with it.
+func (d *DeviceReport) SetPlacement(p PathPlacement) {
+	d.Placement = p
+	d.OnPath = p == PathOn
 }
 
 // BuildReport classifies every device and derives the site's double-NAT risk.
 // The risk is "double_nat" only when two or more devices on the inferred
-// egress path would source-NAT the same traffic. A device whose WAN default
-// gateway points at the managed gateway is a LAN client and is excluded from
-// the path count; extra NAT-configured devices off the path yield
+// egress path would source-NAT the same traffic. A routed device whose WAN
+// default gateway points at the managed gateway is a LAN client and is
+// excluded from the path count; a bridged one with the same route is
+// unplaced, and NAT configured on it yields "indeterminate" rather than a
+// path claim either way; extra NAT-configured devices off the path yield
 // "multiple_nat_configured" instead of a path-claiming double_nat. An
 // on-path indeterminate or unobserved (unknown) device still counts as a
 // potential second NAT point (conservative); unknowns alone yield
 // "indeterminate" — missing facts never read as a confirmed non-NAT device.
 func BuildReport(facts []DeviceFacts) *Report {
 	rep := &Report{Devices: make([]DeviceReport, 0, len(facts))}
-	var path, off natCounts
+	var path, off, unplaced natCounts
 	for _, f := range facts {
 		role, evidence := Classify(f)
-		rep.Devices = append(rep.Devices, DeviceReport{Provider: f.Provider, Role: role, OnPath: !f.DownstreamOfManagedGateway, Evidence: evidence})
-		if f.DownstreamOfManagedGateway {
+		device := DeviceReport{Provider: f.Provider, Role: role, Evidence: evidence}
+		device.SetPlacement(f.Placement())
+		rep.Devices = append(rep.Devices, device)
+		switch device.Placement {
+		case PathOff:
 			off.add(role)
-			continue
+		case PathUnknown:
+			unplaced.add(role)
+		default:
+			path.add(role)
 		}
-		path.add(role)
 	}
 	switch {
 	case path.nats >= 2:
@@ -272,6 +332,10 @@ func BuildReport(facts []DeviceFacts) *Report {
 	case path.nats == 0 && (path.indets >= 1 || path.unknowns >= 1):
 		rep.Risk = RiskIndeterminate
 		rep.Reason = "no confirmed source-NAT device on the egress path, but the NAT posture of at least one on-path device is indeterminate or unobserved"
+	case unplaced.total() > 0:
+		rep.Risk = RiskIndeterminate
+		rep.Reason = strconv.Itoa(unplaced.total()) + " device(s) have NAT configured but their egress-path placement is unproven " +
+			"(a management route does not show whether a bridged device is inline); configured NAT is not active translation on the path"
 	case off.total() > 0 && path.total()+off.total() >= 2:
 		rep.Risk = RiskMultipleConfigured
 		rep.Reason = strconv.Itoa(path.nats+off.nats) + " devices have source-NAT configured, but they are not on the same egress path; " +

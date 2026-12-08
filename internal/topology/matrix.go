@@ -51,6 +51,20 @@ type MatrixProviderTotals struct {
 type EnforcementMatrix struct {
 	Pairs     []MatrixPair           `json:"pairs"`
 	Providers []MatrixProviderTotals `json:"providers,omitempty"`
+	// PlacementUnproven names providers whose rules appear in the matrix
+	// but whose egress-path placement is unknown: their counts are
+	// configured rules, not proof of enforcement on the observed path.
+	PlacementUnproven []string `json:"placement_unproven,omitempty"`
+}
+
+// FlagUnplaced records the providers in devices whose path placement is
+// unknown.
+func (m *EnforcementMatrix) FlagUnplaced(devices []FingerprintDevice) {
+	for _, d := range devices {
+		if d.Placement == PathUnknown {
+			m.PlacementUnproven = insertSorted(m.PlacementUnproven, d.Provider)
+		}
+	}
 }
 
 // Uncovered lists the ordered pairs that no rule names exactly.

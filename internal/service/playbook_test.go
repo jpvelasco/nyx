@@ -287,3 +287,37 @@ func TestPortForwardRequestValidation(t *testing.T) {
 		t.Errorf("external port + target is a valid minimal request: %v", err)
 	}
 }
+
+// TestPortForwardRefusesUnplacedNatDevice pins #427: a NAT-configured
+// device whose egress-path placement is unknown could be the real NAT
+// owner, so the playbook must not route a write to another on-path
+// router — in either plan or apply.
+func TestPortForwardRefusesUnplacedNatDevice(t *testing.T) {
+	rep := &TopologyReport{
+		Devices: []topology.DeviceReport{
+			{Provider: "omada", Role: topology.RoleNatRouter, OnPath: true, Placement: topology.PathOn},
+			{Provider: "opnsense", Role: topology.RoleNatRouter, Placement: topology.PathUnknown},
+		},
+		Risk: string(topology.RiskIndeterminate),
+	}
+	req := PortForwardRequest{ExternalPort: "443", Target: "10.0.40.10"}
+	opnsense := &stubOpnsenseNat{plan: &providers.NatPlan{Outcome: "would_create"}}
+	svc := playbookService(&stubTopoForPlaybook{rep: rep}, opnsense, nil)
+
+	plan, err := svc.PlanPortForward(context.Background(), testPlaybookOptions("omada"), req)
+	if err != nil {
+		t.Fatalf("PlanPortForward: %v", err)
+	}
+	applied, err := svc.ApplyPortForward(context.Background(), testPlaybookOptions("omada"), req, false)
+	if err != nil {
+		t.Fatalf("ApplyPortForward: %v", err)
+	}
+	for name, got := range map[string]*PortForwardPlan{"plan": plan, "apply": applied} {
+		if got.Outcome != PlaybookOutcomeRefused || got.Decision != PlaybookDecisionIndeterminate || got.Provider != "" {
+			t.Errorf("%s = %+v, want a refused indeterminate decision with no selected owner", name, got)
+		}
+		if !strings.Contains(got.Playbook, "unproven") || !strings.Contains(got.Playbook, "opnsense=nat_router(on_path=unknown)") {
+			t.Errorf("%s trail %q should say path placement is unproven", name, got.Playbook)
+		}
+	}
+}

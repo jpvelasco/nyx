@@ -17,6 +17,7 @@ import (
 	"github.com/jpvelasco/nyx/internal/models"
 	"github.com/jpvelasco/nyx/internal/probe/fake"
 	"github.com/jpvelasco/nyx/internal/testutil"
+	"github.com/jpvelasco/nyx/internal/topology"
 	"gopkg.in/yaml.v3"
 )
 
@@ -442,5 +443,20 @@ func TestSegmentUnavailableProviderEvidence(t *testing.T) {
 	t.Setenv("NYX_SEGMENT_VERIFICATION_SPEC", filepath.Join(t.TempDir(), "absent"))
 	if _, err := e.verify(true); err == nil {
 		t.Fatal("missing trusted spec accepted")
+	}
+}
+
+// TestSegmentRefusesUnplacedNatDevice pins #427: ownership with an unproven
+// NAT-configured device is ambiguous and cannot authorize a segment write.
+func TestSegmentRefusesUnplacedNatDevice(t *testing.T) {
+	f, opts := newSegmentFixture(t)
+	rep := onPathNatRouter("opnsense")
+	rep.Devices = append(rep.Devices, topology.DeviceReport{Provider: "omada", Role: topology.RoleNatRouter, Placement: topology.PathUnknown})
+	svc := SegmentService{Topology: &stubTopoForPlaybook{rep: rep}}
+	if _, err := svc.Reconcile(t.Context(), opts, f.req, false); err == nil || !strings.Contains(err.Error(), "routing owner is uncertain") {
+		t.Fatalf("err = %v, want the uncertain-owner refusal", err)
+	}
+	if f.writes != 0 {
+		t.Errorf("writes = %d, want none", f.writes)
 	}
 }

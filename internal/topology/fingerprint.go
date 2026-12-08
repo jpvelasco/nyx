@@ -19,13 +19,16 @@ type Fingerprint struct {
 
 // FingerprintDevice contains only provider roles and aggregate evidence.
 type FingerprintDevice struct {
-	Provider         string `json:"provider"`
-	Role             string `json:"role"`
-	ManagedUpstream  string `json:"managed_upstream,omitempty"`
-	InterfaceCount   int    `json:"interface_count,omitempty"`
-	BridgeCount      *int   `json:"bridge_count,omitempty"`
-	EnforcementRules *int   `json:"enforcement_rules,omitempty"`
-	WhereToLook      string `json:"where_to_look,omitempty"`
+	Provider string `json:"provider"`
+	Role     string `json:"role"`
+	// Placement is the confidence behind the device's egress-path claim;
+	// a management route alone leaves a bridged device "unknown".
+	Placement        PathPlacement `json:"placement,omitempty"`
+	ManagedUpstream  string        `json:"managed_upstream,omitempty"`
+	InterfaceCount   int           `json:"interface_count,omitempty"`
+	BridgeCount      *int          `json:"bridge_count,omitempty"`
+	EnforcementRules *int          `json:"enforcement_rules,omitempty"`
+	WhereToLook      string        `json:"where_to_look,omitempty"`
 }
 
 // FingerprintSegment identifies a VLAN by its configured VLAN ID, the
