@@ -94,3 +94,53 @@ func TestSnoopingVisibility(t *testing.T) {
 		}
 	}
 }
+
+// The controller reports the site-wide switch as dhcpSnoopEnable; enable and
+// status are compatibility aliases for responses that carry them instead
+// (issue #420).
+func TestGetDHCPSnoopStatus_DHCPEnableAlias(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{`{"dhcpSnoopEnable":true}`, true},
+		{`{"dhcpSnoopEnable":false}`, false},
+	} {
+		c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeEnvelope(w, 0, "", tc.body)
+		}))
+		got, err := c.GetDHCPSnoopStatus(t.Context(), "site")
+		if err != nil || got == nil || got.Enabled != tc.want {
+			t.Fatalf("body %s: status = %+v, err = %v", tc.body, got, err)
+		}
+	}
+}
+
+// Conflicting aliases resolve to the first reported one, in the fixed order
+// dhcpSnoopEnable, enable, status — a disabled explicit setting must not be
+// OR-ed back to enabled by a stale alias. No alias at all stays unavailable.
+func TestGetDHCPSnoopStatus_AliasPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		want  bool
+		known bool
+	}{
+		{`{"dhcpSnoopEnable":false,"enable":true,"status":true}`, false, true},
+		{`{"dhcpSnoopEnable":true,"enable":false}`, true, true},
+		{`{"enable":false,"status":true}`, false, true},
+		{`{"enable":true,"status":false}`, true, true},
+		{`{"status":true}`, true, true},
+		{`{}`, false, false},
+	} {
+		c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeEnvelope(w, 0, "", tc.body)
+		}))
+		got, err := c.GetDHCPSnoopStatus(t.Context(), "site")
+		if (err == nil) != tc.known {
+			t.Fatalf("body %s: err = %v, want known=%v", tc.body, err, tc.known)
+		}
+		if tc.known && (got == nil || got.Enabled != tc.want) {
+			t.Fatalf("body %s: status = %+v, want enabled=%v", tc.body, got, tc.want)
+		}
+	}
+}

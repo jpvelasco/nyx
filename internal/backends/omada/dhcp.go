@@ -42,8 +42,28 @@ type dhcpServerInfoWire struct {
 }
 
 type dhcpSnoopStatusWire struct {
-	Enable *bool `json:"enable"`
-	Status *bool `json:"status"`
+	// DHCPEnable is the field the controller reports for the site-wide
+	// switch; Enable and Status are compatibility aliases kept for responses
+	// that carry them instead.
+	DHCPEnable *bool `json:"dhcpSnoopEnable"`
+	Enable     *bool `json:"enable"`
+	Status     *bool `json:"status"`
+}
+
+// reported returns the first reported alias, so conflicting aliases resolve
+// deterministically instead of OR-ing a disabled explicit setting back to
+// enabled through a stale alias. dhcpSnoopEnable wins, then enable, then
+// status.
+func (w dhcpSnoopStatusWire) reported() (enabled, reported bool) {
+	switch {
+	case w.DHCPEnable != nil:
+		return *w.DHCPEnable, true
+	case w.Enable != nil:
+		return *w.Enable, true
+	case w.Status != nil:
+		return *w.Status, true
+	}
+	return false, false
 }
 
 type namedToggleRow struct {
@@ -67,16 +87,19 @@ func (c *Client) GetDHCPServerInfo(ctx context.Context, siteID, networkID string
 	}, nil
 }
 
-// GetDHCPSnoopStatus returns the site-wide DHCP snooping switch.
+// GetDHCPSnoopStatus returns the site-wide DHCP snooping switch. A disabled
+// switch (any reported alias false) is a known state, distinct from the
+// setting not being reported at all, which is an error.
 func (c *Client) GetDHCPSnoopStatus(ctx context.Context, siteID string) (*DHCPSnoopStatus, error) {
 	var raw dhcpSnoopStatusWire
 	if err := c.get(ctx, fmt.Sprintf("sites/%s/dhcpSnoops/status", siteID), &raw); err != nil {
 		return nil, fmt.Errorf("getting DHCP snooping status for site %s: %w", siteID, err)
 	}
-	if raw.Enable == nil && raw.Status == nil {
+	enabled, reported := raw.reported()
+	if !reported {
 		return nil, fmt.Errorf("DHCP snooping setting was not reported")
 	}
-	return &DHCPSnoopStatus{Enabled: (raw.Enable != nil && *raw.Enable) || (raw.Status != nil && *raw.Status)}, nil
+	return &DHCPSnoopStatus{Enabled: enabled}, nil
 }
 
 // GetDHCPSnoops returns the paged DHCP snooping rule list.
