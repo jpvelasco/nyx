@@ -3,7 +3,16 @@
   "owner": "jpvelasco",
   "repo": "nyx",
   "branch": "main",
-  "files": null,
+  "files": [
+    {
+      "path": ".github/workflows/pii-gate.yml",
+      "present": false
+    },
+    {
+      "path": ".github/scripts/pii-gate.go",
+      "present": false
+    }
+  ],
   "settings": {
     "delete_branch_on_merge": true,
     "allow_squash_merge": true,
@@ -43,9 +52,7 @@
           {
             "parameters": {
               "allowed_merge_methods": [
-                "merge",
-                "squash",
-                "rebase"
+                "squash"
               ],
               "dismiss_stale_reviews_on_push": false,
               "require_code_owner_review": false,
