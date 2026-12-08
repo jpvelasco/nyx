@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/jpvelasco/nyx/internal/credentials"
 	"github.com/jpvelasco/nyx/internal/providers"
+	"github.com/jpvelasco/nyx/internal/tlsutil"
 )
 
 const CapabilitiesCommand = "capabilities"
@@ -129,6 +131,9 @@ func readAccess(err error) string {
 	if err == nil {
 		return "observed"
 	}
+	if tlsutil.IsVerificationFailure(err) {
+		return "tls_verification_failed"
+	}
 	var status interface{ HTTPStatus() int }
 	if errors.As(err, &status) {
 		switch status.HTTPStatus() {
@@ -139,6 +144,10 @@ func readAccess(err error) string {
 		case http.StatusNotFound:
 			return "unsupported"
 		}
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return "transport_error"
 	}
 	return "unavailable"
 }

@@ -22,11 +22,10 @@ func wireGuardPeerBinding(apply bool) operationBinding {
 		if err := validateMutationArgs(args, inputSchema{Properties: p}); err != nil {
 			return errResult(err.Error())
 		}
-		opts, msg := s.opnsenseOptionsFromArgs(map[string]interface{}{"profile": argString(args, "profile")}, true)
+		opts, msg := s.opnsenseProfileOptions(args)
 		if msg != "" {
 			return errResult("configure the selected OPNsense profile")
 		}
-		opts.SkipTLSVerify, opts.CACertPath = controllerTLS(args, s.env("NYX_OPNSENSE_CA_CERT"))
 		req := service.WireGuardPeerRequest{Action: argString(args, "action"), UUID: argString(args, "uuid"), Name: argString(args, "name"), AllowedNetworks: splitCSV(argString(args, "allowed_networks"))}
 		if enabled, ok := args["enabled"].(bool); ok {
 			req.Enabled = &enabled

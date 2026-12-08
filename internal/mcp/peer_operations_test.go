@@ -101,14 +101,14 @@ func TestPeerPreviewAndRevocation(t *testing.T) {
 	args["allowed_networks"] = "10.0.11.0/24"
 	call(plan, false, "overlap")
 	t.Setenv("NYX_OPNSENSE_CA_CERT", "")
-	call(plan, true, "unavailable")
+	call(plan, true, "tls_verification_failed")
 	args["skip_tls_verify"] = true
 	call(plan, false, "overlap")
 	delete(args, "skip_tls_verify")
 	args["ca_cert_path"] = ca
 	call(plan, false, "overlap")
 	delete(args, "ca_cert_path")
-	call(plan, true, "unavailable")
+	call(plan, true, "tls_verification_failed")
 	t.Setenv("NYX_OPNSENSE_CA_CERT", ca)
 	args["allowed_networks"] = "invalid"
 	call(plan, true, "prefixes")

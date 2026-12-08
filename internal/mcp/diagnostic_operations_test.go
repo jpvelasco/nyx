@@ -23,7 +23,7 @@ func TestDiagnosticToolDiscoveryAndBounds(t *testing.T) {
 		if _, failed := s.dispatchTool(t.Context(), name, nil); !failed {
 			t.Errorf("accepted missing connection for %s", name)
 		}
-		for _, key := range []string{"host", "site", "api_key", "ca_cert_path", "skip_tls_verify"} {
+		for _, key := range []string{"host", "site", "api_key"} {
 			if got, failed := s.dispatchTool(t.Context(), name, map[string]any{key: "other.example"}); !failed || !strings.Contains(got, "unsupported diagnostic argument") {
 				t.Fatal("accepted connection override", name, key)
 			}

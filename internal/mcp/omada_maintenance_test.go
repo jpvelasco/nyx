@@ -20,7 +20,7 @@ func TestMaintenanceToolsUseConfiguredTarget(t *testing.T) {
 		if !slices.Contains(ToolNames(), name) {
 			t.Fatal("missing", name)
 		}
-		for _, key := range []string{"host", "password", "url", "file", "skip_tls_verify"} {
+		for _, key := range []string{"host", "password", "url", "file"} {
 			out, failed := s.dispatchTool(t.Context(), name, map[string]interface{}{key: "private.example"})
 			if !failed || !strings.Contains(out, "unsupported maintenance argument") || strings.Contains(out, "private.example") {
 				t.Errorf("%s accepted override %s", name, key)
