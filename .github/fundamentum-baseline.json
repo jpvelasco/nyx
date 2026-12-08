@@ -1,33 +1,18 @@
 {
-  "labels": [
-    {
-      "name": "priority:critical",
-      "present": false
-    },
-    {
-      "name": "priority:high",
-      "present": true,
-      "color": "b60205",
-      "description": "Fix immediately - false security verdicts or data loss"
-    },
-    {
-      "name": "priority:medium",
-      "present": true,
-      "color": "fbca04",
-      "description": "Fix soon - wrong result in real scenarios"
-    },
-    {
-      "name": "priority:low",
-      "present": true,
-      "color": "0e8a16",
-      "description": "Fix when convenient - robustness or edge case"
-    }
-  ],
   "version": 1,
   "owner": "jpvelasco",
   "repo": "nyx",
   "branch": "main",
-  "files": null,
+  "files": [
+    {
+      "path": ".github/workflows/pii-gate.yml",
+      "present": false
+    },
+    {
+      "path": ".github/scripts/pii-gate.go",
+      "present": false
+    }
+  ],
   "settings": {
     "delete_branch_on_merge": true,
     "allow_squash_merge": true,
