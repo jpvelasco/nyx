@@ -15,6 +15,7 @@ func TestObserveNetworkPartialCollections(t *testing.T) {
 	const sw = "02:aa:bb:cc:dd:02"
 	const ap = "02:aa:bb:cc:dd:03"
 	failed := ""
+	scoped := false // controller rejects the legacy ssids collection (#425)
 	ts := omadaServer(t, func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/openapi/v1/abc123/sites/s1/")
 		if path == failed {
@@ -42,6 +43,14 @@ func TestObserveNetworkPartialCollections(t *testing.T) {
 		case "switches/02-aa-bb-cc-dd-02/networks-detail":
 			rows = `[]`
 		case "ssids":
+			if scoped {
+				writeEnvelope(w, -1600, "unsupported", "null")
+				return
+			}
+			rows = `[{"id":"w1","ssid":"gaming","vlanId":30}]`
+		case "wireless-network/wlans":
+			rows = `[{"id":"g1","name":"Default"}]`
+		case "wireless-network/wlans/g1/ssids":
 			rows = `[{"id":"w1","ssid":"gaming","vlanId":30}]`
 		default:
 			t.Errorf("unexpected fixture route")
@@ -76,6 +85,13 @@ func TestObserveNetworkPartialCollections(t *testing.T) {
 		}
 	}
 
+	// The same site read through the WLAN-scoped hierarchy yields the same
+	// SSID evidence and no coverage gap.
+	scoped, failed = true, ""
+	facts, err := p.ObserveNetwork(t.Context(), opts)
+	if err != nil || slices.Contains(facts.Gaps, "SSIDs") || len(facts.Resources) != 9 {
+		t.Fatalf("scoped SSID observation: %d resources, gaps %v, %v", len(facts.Resources), facts.Gaps, err)
+	}
 }
 
 func TestObserveMapPortUsesEffectiveMembership(t *testing.T) {

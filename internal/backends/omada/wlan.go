@@ -2,7 +2,9 @@ package omada
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
@@ -35,9 +37,14 @@ type SSIDWrite struct {
 	Band        string `json:"band,omitempty"`
 }
 
-// GetWLANGroups lists site WLAN groups.
+// GetWLANGroups lists site WLAN groups. Controllers that reject the legacy
+// collection (unsupported request path) are read through the WLAN-scoped
+// hierarchy instead; any other failure is reported, not retried elsewhere.
 func (c *Client) GetWLANGroups(ctx context.Context, siteID string) ([]WLANGroup, error) {
 	rows, _, err := fetchPaged[WLANGroup](ctx, c, wlanGroupsPath(siteID), defaultPageSize)
+	if isUnsupportedPath(err) {
+		rows, _, err = fetchPaged[WLANGroup](ctx, c, wlansPath(siteID), defaultPageSize)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetching WLAN groups: %w", err)
 	}
@@ -47,9 +54,15 @@ func (c *Client) GetWLANGroups(ctx context.Context, siteID string) ([]WLANGroup,
 	return rows, nil
 }
 
-// GetSSIDs lists site SSIDs.
+// GetSSIDs lists site SSIDs. On a controller that rejects the legacy
+// collection, SSIDs are gathered per WLAN; each keeps the WLAN it was first
+// seen under as WLANGroupID and repeats are dropped. A WLAN whose SSIDs
+// cannot be read fails the whole read rather than appearing empty.
 func (c *Client) GetSSIDs(ctx context.Context, siteID string) ([]SSID, error) {
 	rows, _, err := fetchPaged[SSID](ctx, c, ssidsPath(siteID), defaultPageSize)
+	if isUnsupportedPath(err) {
+		rows, err = c.getSSIDsByWLAN(ctx, siteID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetching SSIDs: %w", err)
 	}
@@ -57,6 +70,40 @@ func (c *Client) GetSSIDs(ctx context.Context, siteID string) ([]SSID, error) {
 		rows = []SSID{}
 	}
 	return rows, nil
+}
+
+func (c *Client) getSSIDsByWLAN(ctx context.Context, siteID string) ([]SSID, error) {
+	wlans, _, err := fetchPaged[WLANGroup](ctx, c, wlansPath(siteID), defaultPageSize)
+	if err != nil {
+		return nil, err
+	}
+	var out []SSID
+	seen := map[string]bool{}
+	for _, wlan := range wlans {
+		rows, _, err := fetchPaged[SSID](ctx, c, wlanSSIDsPath(siteID, wlan.ID), defaultPageSize)
+		if err != nil {
+			return nil, fmt.Errorf("WLAN %s: %w", wlan.ID, err)
+		}
+		for _, ssid := range rows {
+			if ssid.ID != "" && seen[ssid.ID] {
+				continue
+			}
+			seen[ssid.ID] = true
+			if ssid.WLANGroupID == "" {
+				ssid.WLANGroupID = wlan.ID
+			}
+			out = append(out, ssid)
+		}
+	}
+	return out, nil
+}
+
+// isUnsupportedPath reports whether the controller rejected the request
+// path itself (error -1600 or HTTP 404), as opposed to a permission,
+// transport, or data failure.
+func isUnsupportedPath(err error) bool {
+	var apiErr *apiError
+	return errors.As(err, &apiErr) && (apiErr.ErrorCode == -1600 || apiErr.StatusCode == http.StatusNotFound)
 }
 
 // CreateSSID POSTs a new SSID and returns its id.
@@ -122,4 +169,14 @@ func wlanGroupsPath(siteID string) string {
 
 func ssidsPath(siteID string) string {
 	return fmt.Sprintf("sites/%s/ssids", siteID)
+}
+
+// wlansPath and wlanSSIDsPath are the WLAN-scoped read hierarchy. They are
+// read-only: writes keep the legacy ssids collection.
+func wlansPath(siteID string) string {
+	return fmt.Sprintf("sites/%s/wireless-network/wlans", siteID)
+}
+
+func wlanSSIDsPath(siteID, wlanID string) string {
+	return fmt.Sprintf("sites/%s/wireless-network/wlans/%s/ssids", siteID, wlanID)
 }

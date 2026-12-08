@@ -131,3 +131,117 @@ func TestSSIDMatchesWrite_BandAndCaseChangesCount(t *testing.T) {
 		t.Error("administrative-name change must not be a no-op")
 	}
 }
+
+// wlanScopedHandler serves the WLAN-scoped read hierarchy of a controller
+// that rejects the legacy wlan-groups and ssids collections (#425). The
+// WLAN list and the first WLAN's SSIDs span two pages; the second WLAN
+// repeats one SSID ID so provenance and de-duplication are observable.
+func wlanScopedHandler(t *testing.T, failSSIDsFor string) http.HandlerFunc {
+	t.Helper()
+	page := func(r *http.Request) string { return r.URL.Query().Get("page") }
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/openapi/v1/abc123/sites/s1/wlan-groups", "/openapi/v1/abc123/sites/s1/ssids":
+			writeEnvelope(w, -1600, "unsupported", "null")
+		case "/openapi/v1/abc123/sites/s1/wireless-network/wlans":
+			if page(r) == "2" {
+				writeEnvelope(w, 0, "", `{"totalRows":3,"data":[{"id":"w3","name":"Guest"}]}`)
+				return
+			}
+			writeEnvelope(w, 0, "", `{"totalRows":3,"data":[{"id":"w1","name":"Default"},{"id":"w2","name":"IoT"}]}`)
+		case "/openapi/v1/abc123/sites/s1/wireless-network/wlans/w1/ssids":
+			if page(r) == "2" {
+				writeEnvelope(w, 0, "", `{"totalRows":3,"data":[{"id":"s3","name":"c","ssid":"c","enable":true}]}`)
+				return
+			}
+			writeEnvelope(w, 0, "", `{"totalRows":3,"data":[{"id":"s1","name":"a","ssid":"a","enable":true,"vlanId":10},{"id":"s2","name":"b","ssid":"b","enable":false}]}`)
+		case "/openapi/v1/abc123/sites/s1/wireless-network/wlans/w2/ssids":
+			if failSSIDsFor == "w2" {
+				writeEnvelope(w, -1005, "forbidden", "null")
+				return
+			}
+			writeEnvelope(w, 0, "", `{"totalRows":2,"data":[{"id":"s2","name":"b","ssid":"b","enable":false},{"id":"s4","name":"d","ssid":"d","enable":true,"vlanId":60}]}`)
+		case "/openapi/v1/abc123/sites/s1/wireless-network/wlans/w3/ssids":
+			writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			writeEnvelope(w, -1600, "unsupported", "null")
+		}
+	}
+}
+
+func TestWLANScopedReadFallback(t *testing.T) {
+	c, _ := newTestClient(t, wlanScopedHandler(t, ""))
+	groups, err := c.GetWLANGroups(context.Background(), "s1")
+	if err != nil || len(groups) != 3 || groups[0].ID != "w1" || groups[2].Name != "Guest" {
+		t.Fatalf("groups = %+v, %v", groups, err)
+	}
+	ssids, err := c.GetSSIDs(context.Background(), "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range ssids {
+		if _, dup := got[s.ID]; dup {
+			t.Errorf("duplicate SSID %s in %+v", s.ID, ssids)
+		}
+		got[s.ID] = s.WLANGroupID
+	}
+	want := map[string]string{"s1": "w1", "s2": "w1", "s3": "w1", "s4": "w2"}
+	if len(got) != len(want) {
+		t.Fatalf("ssids = %+v", ssids)
+	}
+	for id, group := range want {
+		if got[id] != group {
+			t.Errorf("SSID %s group = %q, want %q (first-seen provenance)", id, got[id], group)
+		}
+	}
+}
+
+// A genuine gap in the scoped hierarchy is an error, never an empty WLAN.
+func TestWLANScopedReadGapIsAnError(t *testing.T) {
+	c, _ := newTestClient(t, wlanScopedHandler(t, "w2"))
+	if ssids, err := c.GetSSIDs(context.Background(), "s1"); err == nil || ssids != nil {
+		t.Fatalf("ssids = %+v, %v; want an error for the unreadable WLAN", ssids, err)
+	}
+	unsupported, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeEnvelope(w, -1600, "unsupported", "null")
+	}))
+	if _, err := unsupported.GetWLANGroups(context.Background(), "s1"); err == nil {
+		t.Fatal("both hierarchies unsupported must be an error")
+	}
+	if _, err := unsupported.GetSSIDs(context.Background(), "s1"); err == nil {
+		t.Fatal("both hierarchies unsupported must be an error")
+	}
+}
+
+// Read compatibility never widens writes: mutations keep the legacy
+// collection even when reads fell back.
+func TestWLANScopedReadDoesNotChangeWritePaths(t *testing.T) {
+	var written []string
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			written = append(written, r.Method+" "+r.URL.Path)
+			writeEnvelope(w, 0, "", `{"id":"s-new"}`)
+			return
+		}
+		wlanScopedHandler(t, "")(w, r)
+	})
+	if _, err := c.GetSSIDs(context.Background(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateSSID(context.Background(), "s1", SSIDWrite{Name: "x", SSID: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UpdateSSID(context.Background(), "s1", "s1", SSIDWrite{Name: "x", SSID: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range written {
+		if strings.Contains(w, "wireless-network") {
+			t.Errorf("write %q must not use the WLAN-scoped read hierarchy", w)
+		}
+	}
+	if len(written) != 2 {
+		t.Fatalf("writes = %v", written)
+	}
+}

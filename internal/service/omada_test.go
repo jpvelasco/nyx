@@ -1092,6 +1092,33 @@ func omadaSSIDHandler(t *testing.T, ssids string, failGroups, failSSIDs, failWri
 	}
 }
 
+// TestOmadaServiceListSSIDsWLANScoped pins #425 for the shared read the
+// CLI and MCP list tools use: a controller that rejects the legacy
+// collections is read through its WLAN hierarchy, keeping group provenance.
+func TestOmadaServiceListSSIDsWLANScoped(t *testing.T) {
+	ts := omadaTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/openapi/authorize/token":
+			writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
+		case r.URL.Path == "/openapi/v1/abc123/sites":
+			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/sites/s1/wlan-groups"), strings.HasSuffix(r.URL.Path, "/sites/s1/ssids"):
+			writeOmadaEnvelope(w, -1600, `null`)
+		case strings.HasSuffix(r.URL.Path, "/sites/s1/wireless-network/wlans"):
+			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"g1","name":"Default"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/wlans/g1/ssids"):
+			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"iot-wifi","ssid":"iot","enable":true,"vlanId":60}]}`)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			writeOmadaEnvelope(w, -1600, `null`)
+		}
+	})
+	inv, err := NewOmadaService().ListSSIDs(context.Background(), omadaPortOpts(ts.URL))
+	if err != nil || len(inv.Groups) != 1 || len(inv.SSIDs) != 1 || inv.SSIDs[0].WLANGroupID != "g1" {
+		t.Fatalf("ListSSIDs = %+v %v", inv, err)
+	}
+}
+
 func TestOmadaServiceListPlanApplySSID(t *testing.T) {
 	const listed = `{"totalRows":1,"data":[{"id":"s1","name":"iot-wifi","ssid":"iot","enable":true,"vlanId":60,"security":"wpa2","wlanGroupId":"g1"}]}`
 	ts := omadaTestServer(t, omadaSSIDHandler(t, listed, false, false, false))
