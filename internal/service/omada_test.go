@@ -1255,3 +1255,40 @@ func TestResolveWLANGroupID(t *testing.T) {
 		t.Errorf("empty name = %q, want empty", got)
 	}
 }
+
+// #420 — the service must keep "disabled" and "not reported" distinct.
+func TestOmadaServiceDHCPSnoopDisabledVersusUnavailable(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		wantErr    bool
+	}{
+		{"explicitly disabled", `{"dhcpSnoopEnable":false}`, false},
+		{"not reported", `{}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := omadaTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/openapi/authorize/token":
+					writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
+				case "/openapi/v1/abc123/sites":
+					writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}`)
+				case "/openapi/v1/abc123/sites/s1/dhcpSnoops/status":
+					writeOmadaEnvelope(w, 0, tc.body)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			opts := OmadaOptions{Host: ts.URL, ClientID: "a", ClientSecret: "b", SkipTLSVerify: true}
+			st, err := NewOmadaService().GetDHCPSnoopStatus(context.Background(), opts)
+			if tc.wantErr {
+				if err == nil || st != nil || !strings.Contains(err.Error(), "was not reported") {
+					t.Fatalf("got %+v, %v; want a not-reported error", st, err)
+				}
+				return
+			}
+			if err != nil || st == nil || st.Enabled {
+				t.Fatalf("got %+v, %v; want a known disabled state", st, err)
+			}
+		})
+	}
+}

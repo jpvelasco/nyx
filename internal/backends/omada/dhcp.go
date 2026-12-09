@@ -41,9 +41,13 @@ type dhcpServerInfoWire struct {
 	IPAddrEnd        string `json:"ipaddrEnd"`
 }
 
+// dhcpSnoopStatusWire lists the supported spellings of the switch in
+// precedence order: dhcpSnoopEnable (observed on current controllers), then
+// the older enable and status aliases.
 type dhcpSnoopStatusWire struct {
-	Enable *bool `json:"enable"`
-	Status *bool `json:"status"`
+	DhcpSnoopEnable *bool `json:"dhcpSnoopEnable"`
+	Enable          *bool `json:"enable"`
+	Status          *bool `json:"status"`
 }
 
 type namedToggleRow struct {
@@ -73,10 +77,12 @@ func (c *Client) GetDHCPSnoopStatus(ctx context.Context, siteID string) (*DHCPSn
 	if err := c.get(ctx, fmt.Sprintf("sites/%s/dhcpSnoops/status", siteID), &raw); err != nil {
 		return nil, fmt.Errorf("getting DHCP snooping status for site %s: %w", siteID, err)
 	}
-	if raw.Enable == nil && raw.Status == nil {
-		return nil, fmt.Errorf("DHCP snooping setting was not reported")
+	for _, v := range []*bool{raw.DhcpSnoopEnable, raw.Enable, raw.Status} {
+		if v != nil {
+			return &DHCPSnoopStatus{Enabled: *v}, nil
+		}
 	}
-	return &DHCPSnoopStatus{Enabled: (raw.Enable != nil && *raw.Enable) || (raw.Status != nil && *raw.Status)}, nil
+	return nil, fmt.Errorf("DHCP snooping setting was not reported")
 }
 
 // GetDHCPSnoops returns the paged DHCP snooping rule list.

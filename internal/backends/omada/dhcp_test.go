@@ -3,6 +3,7 @@ package omada
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -92,5 +93,41 @@ func TestSnoopingVisibility(t *testing.T) {
 		if (err == nil) != tc.known || (got != nil && got.Enabled) {
 			t.Fatalf("unexpected DHCP snooping result %+v, %v", got, err)
 		}
+	}
+}
+
+// #420 — the observed field is dhcpSnoopEnable; explicit false, missing and
+// unsupported stay distinct, and aliases resolve by a fixed precedence.
+func TestGetDHCPSnoopStatusFieldNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       bool
+		wantErr    string
+	}{
+		{name: "dhcpSnoopEnable true", body: `{"dhcpSnoopEnable":true}`, want: true},
+		{name: "dhcpSnoopEnable false is a known disabled state", body: `{"dhcpSnoopEnable":false}`},
+		{name: "enable alias", body: `{"enable":true}`, want: true},
+		{name: "status alias", body: `{"status":true}`, want: true},
+		{name: "dhcpSnoopEnable wins over aliases", body: `{"dhcpSnoopEnable":false,"enable":true,"status":true}`},
+		{name: "enable wins over status", body: `{"enable":false,"status":true}`},
+		{name: "null dhcpSnoopEnable falls through to alias", body: `{"dhcpSnoopEnable":null,"enable":true}`, want: true},
+		{name: "empty result is unreported", body: `{}`, wantErr: "was not reported"},
+		{name: "only null fields are unreported", body: `{"dhcpSnoopEnable":null}`, wantErr: "was not reported"},
+		{name: "unrelated fields are unreported", body: `{"other":true}`, wantErr: "was not reported"},
+		{name: "mistyped field is an error not a disabled state", body: `{"dhcpSnoopEnable":"false"}`, wantErr: "DHCP snooping status"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { writeEnvelope(w, 0, "", tc.body) }))
+			got, err := c.GetDHCPSnoopStatus(t.Context(), "site")
+			if tc.wantErr != "" {
+				if err == nil || got != nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("got %+v, %v; want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got == nil || got.Enabled != tc.want {
+				t.Fatalf("got %+v, %v; want Enabled=%t", got, err, tc.want)
+			}
+		})
 	}
 }
