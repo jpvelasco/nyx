@@ -94,9 +94,7 @@ func TestLoadBaseline_InvalidJSON(t *testing.T) {
 	if bp == "" {
 		t.Skip("cannot determine baseline path")
 	}
-	if err := os.WriteFile(bp, []byte("not valid json {{{"), 0600); err != nil {
-		t.Fatalf("could not write invalid baseline: %v", err)
-	}
+	mustWrite(t, bp, []byte("not valid json {{{"))
 
 	_, err = LoadBaseline()
 	if err == nil {
@@ -218,9 +216,7 @@ func TestListSnapshots_NotADirectory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(snapDir), 0700); err != nil { // nosemgrep: go.lang.correctness.permissions.file_permission.incorrect-default-permission — dir requires execute for traversal
 		t.Fatalf("could not create snapshots parent dir: %v", err)
 	}
-	if err := os.WriteFile(snapDir, []byte("blocker"), 0600); err != nil {
-		t.Fatalf("could not create blocker file: %v", err)
-	}
+	mustWrite(t, snapDir, []byte("blocker"))
 	t.Setenv("HOME", tmpDir)
 	t.Setenv("USERPROFILE", tmpDir)
 
