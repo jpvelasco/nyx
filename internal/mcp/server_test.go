@@ -313,7 +313,7 @@ func TestHandleToolsList_Shape(t *testing.T) {
 			t.Errorf("tool %s: schema type = %q", tl.Name, tl.InputSchema.Type)
 		}
 	}
-	for _, want := range []string{"discover_subnet", "check_routes", "check_vpn", "verify_isolation", "run_audit", "load_spec", "get_interfaces", "ping_target", "run_doctor", "provider_list", "credentials_status", "omada_get_info", "omada_list_networks", "omada_list_acls", "omada_list_clients", "omada_inventory", "omada_import", "omada_plan", "omada_apply_acl", "omada_list_port_forwardings", "omada_list_one_to_one_nat", "omada_get_nat_settings", "omada_nat_facts", "omada_get_uplink_info", "omada_list_switch_ports", "omada_list_lan_profiles", "omada_list_gateway_dhcp_users", "omada_get_client_topology", "omada_dhcp_path", "omada_get_dhcp_server_info", "omada_get_dhcp_snoop_status", "omada_list_dhcp_snoops", "omada_list_lan_multicasts", "omada_list_logs", "omada_plan_port", "omada_apply_port_profile", "omada_plan_lan", "omada_apply_lan", "omada_list_ssids", "omada_plan_ssid", "omada_apply_ssid", "opnsense_get_info", "opnsense_firewall_log", "opnsense_firewall_log_stats", "opnsense_list_interfaces", "opnsense_list_firewall_rules", "opnsense_get_firewall_rule", "opnsense_list_clients", "opnsense_list_port_forward_rules", "opnsense_list_one_to_one_rules", "opnsense_list_source_nat_rules", "opnsense_list_aliases", "opnsense_get_nat", "opnsense_plan_nat", "opnsense_apply_nat", "opnsense_list_vlans", "opnsense_plan_vlan", "opnsense_apply_vlan", "opnsense_plan_filter", "opnsense_apply_filter", "opnsense_list_services", "opnsense_list_gateways", "opnsense_list_bridges", "opnsense_list_interface_settings", "opnsense_get_dnsmasq_settings", "opnsense_get_unbound_settings", "opnsense_list_unbound_overrides", "opnsense_get_unbound_status", "opnsense_plan_unbound_override", "opnsense_apply_unbound_override", "opnsense_plan_dhcp", "opnsense_apply_dhcp", "opnsense_get_pf_statistics", "opnsense_list_kernel_routes", "opnsense_get_kea_status", "opnsense_list_router_advertisements", "opnsense_list_kea_subnets", "opnsense_list_kea_reservations", "opnsense_list_wireguard_servers", "opnsense_list_wireguard_clients", "opnsense_get_wireguard_status", "opnsense_inventory", "topology"} {
+	for _, want := range []string{"discover_subnet", "check_routes", "check_vpn", "verify_isolation", "run_audit", "load_spec", "get_interfaces", "ping_target", "run_doctor", "provider_list", "credentials_status", "omada_get_info", "omada_list_networks", "omada_list_acls", "omada_list_clients", "omada_inventory", "omada_import", "omada_plan", "omada_apply_acl", "omada_list_port_forwardings", "omada_list_one_to_one_nat", "omada_get_nat_settings", "omada_nat_facts", "omada_get_uplink_info", "omada_list_switch_ports", "omada_list_lan_profiles", "omada_list_gateway_dhcp_users", "omada_get_client_topology", "omada_dhcp_path", "omada_get_dhcp_server_info", "omada_get_dhcp_snoop_status", "omada_list_dhcp_snoops", "omada_list_lan_multicasts", "omada_list_logs", "omada_plan_port", "omada_apply_port_profile", "omada_plan_lan", "omada_apply_lan", "omada_list_ssids", "omada_plan_ssid", "omada_apply_ssid", "omada_get_client_reservation", "omada_plan_client_reservation", "omada_apply_client_reservation", "opnsense_get_info", "opnsense_firewall_log", "opnsense_firewall_log_stats", "opnsense_list_interfaces", "opnsense_list_firewall_rules", "opnsense_get_firewall_rule", "opnsense_list_clients", "opnsense_list_port_forward_rules", "opnsense_list_one_to_one_rules", "opnsense_list_source_nat_rules", "opnsense_list_aliases", "opnsense_get_nat", "opnsense_plan_nat", "opnsense_apply_nat", "opnsense_list_vlans", "opnsense_plan_vlan", "opnsense_apply_vlan", "opnsense_plan_filter", "opnsense_apply_filter", "opnsense_list_services", "opnsense_list_gateways", "opnsense_list_bridges", "opnsense_list_interface_settings", "opnsense_get_dnsmasq_settings", "opnsense_get_unbound_settings", "opnsense_list_unbound_overrides", "opnsense_get_unbound_status", "opnsense_plan_unbound_override", "opnsense_apply_unbound_override", "opnsense_plan_dhcp", "opnsense_apply_dhcp", "opnsense_get_pf_statistics", "opnsense_list_kernel_routes", "opnsense_get_kea_status", "opnsense_list_router_advertisements", "opnsense_list_kea_subnets", "opnsense_list_kea_reservations", "opnsense_list_wireguard_servers", "opnsense_list_wireguard_clients", "opnsense_get_wireguard_status", "opnsense_inventory", "topology"} {
 		if _, ok := names[want]; !ok {
 			t.Errorf("missing tool %q", want)
 		}
@@ -2039,41 +2039,42 @@ func (b *blockingOmadaSvc) Info(ctx context.Context, _ service.OmadaOptions) (*s
 
 // stubOmadaSvc is a hermetic stand-in for the Omada observation surface.
 type stubOmadaSvc struct {
-	info          *service.OmadaInfo
-	networks      []service.OmadaNetwork
-	acls          []service.OmadaACLRule
-	clients       []service.OmadaClient
-	inventory     *service.OmadaInventory
-	imp           *service.OmadaImport
-	plan          *service.OmadaPlan
-	apply         *service.OmadaACLApplyResult
-	portFwd       []service.OmadaPortForwarding
-	oneToOne      []service.OmadaOneToOneNAT
-	alg           *service.OmadaALGSettings
-	firewall      *service.OmadaFirewallSettings
-	natFacts      *service.OmadaNatFacts
-	uplink        []service.OmadaUplinkInfo
-	switchPorts   []service.OmadaSwitchPort
-	profiles      []service.OmadaLanProfile
-	portPlan      *service.OmadaPortPlan
-	portApply     *service.OmadaPortProfileApplyResult
-	err           error
-	lastOpts      service.OmadaOptions
-	lastApplyReq  service.OmadaACLApplyRequest
-	lastMACs      []string
-	lastPortReq   service.OmadaPortProfileRequest
-	lastDryRun    bool
-	calls         int
-	dhcpUsers     []service.OmadaGatewayDHCPUser
-	lastGWMAC     string
-	topoNodes     []service.OmadaClientTopologyNode
-	lastClientMAC string
-	dhcpPath      *service.OmadaDHCPPathReport
-	lastPathReq   service.OmadaDHCPPathRequest
-	dhcpInfo      *service.OmadaDHCPServerInfo
-	snoopStatus   *service.OmadaDHCPSnoopStatus
-	snoopRules    []service.OmadaDHCPSnoopRule
-	multicasts    []service.OmadaLANMulticastRule
+	info               *service.OmadaInfo
+	networks           []service.OmadaNetwork
+	acls               []service.OmadaACLRule
+	clients            []service.OmadaClient
+	inventory          *service.OmadaInventory
+	imp                *service.OmadaImport
+	plan               *service.OmadaPlan
+	apply              *service.OmadaACLApplyResult
+	portFwd            []service.OmadaPortForwarding
+	oneToOne           []service.OmadaOneToOneNAT
+	alg                *service.OmadaALGSettings
+	firewall           *service.OmadaFirewallSettings
+	natFacts           *service.OmadaNatFacts
+	uplink             []service.OmadaUplinkInfo
+	switchPorts        []service.OmadaSwitchPort
+	profiles           []service.OmadaLanProfile
+	portPlan           *service.OmadaPortPlan
+	portApply          *service.OmadaPortProfileApplyResult
+	err                error
+	lastOpts           service.OmadaOptions
+	lastApplyReq       service.OmadaACLApplyRequest
+	lastMACs           []string
+	lastPortReq        service.OmadaPortProfileRequest
+	lastDryRun         bool
+	calls              int
+	dhcpUsers          []service.OmadaGatewayDHCPUser
+	lastGWMAC          string
+	topoNodes          []service.OmadaClientTopologyNode
+	lastClientMAC      string
+	lastReservationReq service.OmadaClientReservationRequest
+	dhcpPath           *service.OmadaDHCPPathReport
+	lastPathReq        service.OmadaDHCPPathRequest
+	dhcpInfo           *service.OmadaDHCPServerInfo
+	snoopStatus        *service.OmadaDHCPSnoopStatus
+	snoopRules         []service.OmadaDHCPSnoopRule
+	multicasts         []service.OmadaLANMulticastRule
 }
 
 func (s *stubOmadaSvc) Info(_ context.Context, opts service.OmadaOptions) (*service.OmadaInfo, error) {
@@ -2317,6 +2318,33 @@ func (s *stubOmadaSvc) ApplyNat(_ context.Context, opts service.OmadaOptions, re
 		return nil, s.err
 	}
 	return &providers.NatApplyResult{Provider: "omada", DryRun: req.DryRun, Outcome: "refused", Before: "[]", After: "[]", Warnings: []string{"stub refusal"}}, nil
+}
+
+func (s *stubOmadaSvc) GetClientReservation(_ context.Context, opts service.OmadaOptions, clientMAC string) (*service.OmadaClientReservation, error) {
+	s.lastOpts = opts
+	s.lastClientMAC = clientMAC
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &service.OmadaClientReservation{ClientMAC: clientMAC, StateToken: "tok", Note: service.ReservationNote}, nil
+}
+
+func (s *stubOmadaSvc) PlanClientReservation(_ context.Context, opts service.OmadaOptions, req service.OmadaClientReservationRequest) (*service.OmadaClientReservationPlan, error) {
+	s.lastOpts = opts
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &service.OmadaClientReservationPlan{Action: "create", ClientMAC: req.ClientMAC, IP: req.IP, StateToken: "tok"}, nil
+}
+
+func (s *stubOmadaSvc) ApplyClientReservation(_ context.Context, opts service.OmadaOptions, req service.OmadaClientReservationRequest, dryRun bool) (*service.OmadaClientReservationResult, error) {
+	s.lastOpts = opts
+	s.lastDryRun = dryRun
+	s.lastReservationReq = req
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &service.OmadaClientReservationResult{Outcome: "create", DryRun: dryRun}, nil
 }
 
 func (s *stubOmadaSvc) PlanSSID(_ context.Context, opts service.OmadaOptions, req service.OmadaSSIDRequest) (*service.OmadaSSIDPlan, error) {
@@ -3266,6 +3294,9 @@ func TestDispatchNatReads_MissingHost(t *testing.T) {
 		"omada_list_ssids",
 		"omada_plan_ssid",
 		"omada_apply_ssid",
+		"omada_get_client_reservation",
+		"omada_plan_client_reservation",
+		"omada_apply_client_reservation",
 	}
 	for _, tool := range omadaTools {
 		t.Run(tool, func(t *testing.T) {
@@ -3657,6 +3688,65 @@ func TestDispatchOmadaDHCPServerInfoUnknownVersusZero(t *testing.T) {
 			if strings.Contains(text, d) {
 				t.Errorf("%s: unexpected %q in %s", tc.name, d, text)
 			}
+		}
+	}
+}
+
+func TestOmadaClientReservationTools(t *testing.T) {
+	base := map[string]interface{}{"host": "https://controller.example", "client_id": "id", "client_secret": "s"}
+	args := func(extra map[string]interface{}) map[string]interface{} {
+		out := map[string]interface{}{}
+		for k, v := range base {
+			out[k] = v
+		}
+		for k, v := range extra {
+			out[k] = v
+		}
+		return out
+	}
+	full := map[string]interface{}{"client_mac": "02:aa:bb:cc:dd:01", "network_id": "n2", "ip": "10.0.60.20"}
+
+	stub := &stubOmadaSvc{}
+	text, isErr := serverWithOmadaStub(stub).DispatchToolForTest(context.Background(), "omada_get_client_reservation", args(map[string]interface{}{"client_mac": "02:aa:bb:cc:dd:01"}))
+	if isErr || !strings.Contains(text, `"state_token"`) || stub.lastClientMAC != "02:aa:bb:cc:dd:01" {
+		t.Fatalf("get = (%q, %v)", text, isErr)
+	}
+	text, isErr = serverWithOmadaStub(stub).DispatchToolForTest(context.Background(), "omada_plan_client_reservation", args(full))
+	if isErr || !strings.Contains(text, `"action": "create"`) && !strings.Contains(text, `"action":"create"`) {
+		t.Fatalf("plan = (%q, %v)", text, isErr)
+	}
+
+	// Apply defaults to dry-run and carries expected_state through.
+	withState := args(full)
+	withState["expected_state"] = "tok"
+	if _, isErr = serverWithOmadaStub(stub).DispatchToolForTest(context.Background(), "omada_apply_client_reservation", withState); isErr || !stub.lastDryRun || stub.lastReservationReq.ExpectedState != "tok" {
+		t.Fatalf("apply must default to dry-run: dry=%v req=%+v err=%v", stub.lastDryRun, stub.lastReservationReq, isErr)
+	}
+	withState["dry_run"] = false
+	if _, isErr = serverWithOmadaStub(stub).DispatchToolForTest(context.Background(), "omada_apply_client_reservation", withState); isErr || stub.lastDryRun {
+		t.Fatalf("dry_run=false must reach the service: %v", stub.lastDryRun)
+	}
+
+	for _, tool := range []string{"omada_plan_client_reservation", "omada_apply_client_reservation"} {
+		for _, missing := range []string{"client_mac", "network_id", "ip"} {
+			a := args(full)
+			delete(a, missing)
+			if text, isErr := serverWithOmadaStub(&stubOmadaSvc{}).DispatchToolForTest(context.Background(), tool, a); !isErr || !strings.Contains(text, missing+" parameter is required") {
+				t.Errorf("%s without %s = (%q, %v)", tool, missing, text, isErr)
+			}
+		}
+	}
+	if text, isErr := serverWithOmadaStub(&stubOmadaSvc{}).DispatchToolForTest(context.Background(), "omada_get_client_reservation", args(nil)); !isErr || !strings.Contains(text, "client_mac parameter is required") {
+		t.Errorf("get without client_mac = (%q, %v)", text, isErr)
+	}
+	errStub := &stubOmadaSvc{err: errors.New("boom")}
+	for tool, a := range map[string]map[string]interface{}{
+		"omada_get_client_reservation":   args(map[string]interface{}{"client_mac": "02:aa:bb:cc:dd:01"}),
+		"omada_plan_client_reservation":  args(full),
+		"omada_apply_client_reservation": args(full),
+	} {
+		if text, isErr := serverWithOmadaStub(errStub).DispatchToolForTest(context.Background(), tool, a); !isErr || !strings.Contains(text, "boom") {
+			t.Errorf("%s error path = (%q, %v)", tool, text, isErr)
 		}
 	}
 }
