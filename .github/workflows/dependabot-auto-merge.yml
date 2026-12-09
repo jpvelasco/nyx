@@ -1,0 +1,63 @@
+name: Dependabot auto-merge
+
+# Enables auto-merge on Dependabot patch/minor PRs. Auto-merge still waits for
+# every required status check on protect-main; this workflow never merges by
+# itself and does not change repository settings ("Allow auto-merge" must be on
+# for the final step to take effect).
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    name: dependabot-auto-merge
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse release and publish workflow changes
+        id: guard
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$BASE_REF"
+          allowed=true
+          while IFS= read -r f; do
+            case "$f" in
+              .github/workflows/release.yml|.github/workflows/release.yaml) allowed=false ;;
+              .github/workflows/*)
+                # A workflow that publishes to npm (on the base branch) is off limits.
+                if git show "origin/$BASE_REF:$f" 2>/dev/null | grep -q 'npm publish'; then allowed=false; fi ;;
+            esac
+          done < <(git diff --name-only "origin/$BASE_REF...$HEAD_SHA")
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+
+      - name: Enable auto-merge
+        if: >-
+          steps.guard.outputs.allowed == 'true' &&
+          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+           steps.metadata.outputs.update-type == 'version-update:semver-minor')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"
