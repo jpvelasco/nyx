@@ -84,7 +84,7 @@ func (s *OmadaService) ListGatewayDHCPUsers(ctx context.Context, opts OmadaOptio
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	rows, err := client.GetGatewayDHCPUsers(ctx, site.EffectiveID(), gatewayMAC)
 	if err != nil {
@@ -176,7 +176,7 @@ func (s *OmadaService) GetClientTopology(ctx context.Context, opts OmadaOptions,
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	rows, err := client.GetClientTopology(ctx, site.EffectiveID(), clientMAC)
 	if err != nil {
@@ -269,7 +269,7 @@ func (s *OmadaService) PlanLAN(ctx context.Context, opts OmadaOptions, req Omada
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 	nets, err := client.GetNetworks(ctx, site.EffectiveID())
 	if err != nil {
 		return nil, err
@@ -329,7 +329,7 @@ func (s *OmadaService) ApplyLAN(ctx context.Context, opts OmadaOptions, req Omad
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 	siteID := site.EffectiveID()
 	switch plan.Action {
 	case "create":

@@ -49,7 +49,7 @@ func run(getenv func(string) string, stdout io.Writer) error {
 	if err := client.Login(ctx, clientID, clientSecret); err != nil {
 		return err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	sites, err := client.GetSites(ctx)
 	if err != nil {

@@ -14,7 +14,7 @@ func (*OmadaProvider) ObservePerformance(ctx context.Context, opts providers.Imp
 	if err != nil {
 		return s, err
 	}
-	defer c.Logout(ctx)
+	defer c.EndSession(ctx)
 	id := site.EffectiveID()
 	switch target.Kind {
 	case "switch_port":

@@ -26,7 +26,7 @@ func (s *OmadaService) ListClients(ctx context.Context, opts OmadaOptions) ([]Om
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	siteID := site.EffectiveID()
 	clients, err := client.GetClients(ctx, siteID)
@@ -100,7 +100,7 @@ func (s *OmadaService) Inventory(ctx context.Context, opts OmadaOptions) (*Omada
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	snap, err := client.FetchInventory(ctx, site.EffectiveID())
 	if err != nil {

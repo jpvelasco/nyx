@@ -30,7 +30,7 @@ func ImportSpec(ctx context.Context, host, clientID, clientSecret, siteName stri
 	}
 	client.Debug = debug
 	client.SetLogger(log)
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	if err := client.Login(ctx, clientID, clientSecret); err != nil {
 		return nil, err

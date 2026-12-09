@@ -38,7 +38,7 @@ func (s *OmadaService) ACLOrder(ctx context.Context, opts OmadaOptions, req Omad
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 	before, err := client.ACLOrder(ctx, site.EffectiveID(), scope)
 	if err != nil {
 		return nil, err

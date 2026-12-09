@@ -126,7 +126,7 @@ func (s *OmadaService) GetUplinkInfo(ctx context.Context, opts OmadaOptions, mac
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	rows, err := client.GetUplinkInfo(ctx, site.EffectiveID(), macs)
 	if err != nil {
@@ -154,7 +154,7 @@ func (s *OmadaService) ListSwitchPorts(ctx context.Context, opts OmadaOptions, s
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	siteID := site.EffectiveID()
 	ports, profiles, nets, err := fetchPortMembership(ctx, client, siteID, switchMAC)
@@ -181,7 +181,7 @@ func (s *OmadaService) ListLanProfiles(ctx context.Context, opts OmadaOptions) (
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	siteID := site.EffectiveID()
 	profiles, err := client.GetLanProfiles(ctx, siteID)
@@ -209,7 +209,7 @@ func (s *OmadaService) PlanPort(ctx context.Context, opts OmadaOptions, req Omad
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	ports, profiles, nets, err := fetchPortMembership(ctx, client, site.EffectiveID(), req.SwitchMAC)
 	if err != nil {
@@ -233,7 +233,7 @@ func (s *OmadaService) ApplyPortProfile(ctx context.Context, opts OmadaOptions, 
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	siteID := site.EffectiveID()
 	ports, profiles, nets, err := fetchPortMembership(ctx, client, siteID, req.SwitchMAC)

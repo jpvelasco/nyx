@@ -94,7 +94,7 @@ func (s *OmadaService) natFacts(ctx context.Context, opts OmadaOptions, scope fi
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	siteID := site.EffectiveID()
 	devices, err := client.GetDevices(ctx, siteID)
@@ -153,7 +153,7 @@ func (s *OmadaService) ListPortForwardings(ctx context.Context, opts OmadaOption
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	rows, err := client.GetPortForwardings(ctx, site.EffectiveID())
 	if err != nil {
@@ -183,7 +183,7 @@ func (s *OmadaService) ListOneToOneNAT(ctx context.Context, opts OmadaOptions) (
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	rules, err := client.GetOneToOneNAT(ctx, site.EffectiveID())
 	if err != nil {
@@ -210,7 +210,7 @@ func (s *OmadaService) GetALGSettings(ctx context.Context, opts OmadaOptions) (*
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	alg, err := client.GetALG(ctx, site.EffectiveID())
 	if err != nil {
@@ -225,7 +225,7 @@ func (s *OmadaService) GetFirewallSettings(ctx context.Context, opts OmadaOption
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	fw, err := client.GetFirewallSettings(ctx, site.EffectiveID())
 	if err != nil {

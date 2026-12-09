@@ -107,7 +107,7 @@ func (s *OmadaService) ListACLs(ctx context.Context, opts OmadaOptions) ([]Omada
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	siteID := site.EffectiveID()
 	rules, err := client.GetACLRules(ctx, siteID)
@@ -159,7 +159,7 @@ func (s *OmadaService) Plan(ctx context.Context, opts OmadaOptions, proposedYAML
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	nets, err := client.GetNetworks(ctx, site.EffectiveID())
 	if err != nil {

@@ -308,6 +308,15 @@ func (c *Client) Logout(_ context.Context) error {
 	return nil
 }
 
+// EndSession is the best-effort cleanup for a client that is no longer needed.
+// Logout is local-only and cannot fail in a way a caller could act on, and a
+// cleanup problem must never replace the error the caller is returning, so the
+// result is deliberately dropped here, in one place, instead of at every call
+// site. Use it with defer.
+func (c *Client) EndSession(ctx context.Context) {
+	_ = c.Logout(ctx)
+}
+
 // SetLogger attaches an optional structured logger for operation events
 // (token mint, re-mint, token expiry, retries). A nil logger disables
 // logging. Credentials are never written to the log.

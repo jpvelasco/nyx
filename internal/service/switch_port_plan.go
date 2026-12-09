@@ -70,7 +70,7 @@ func (s *TopologyService) PlanSwitchPorts(ctx context.Context, opts NetworkMapOp
 	if err != nil {
 		return result, errors.New("unable to read the selected switch connection")
 	}
-	defer client.Logout(ctx)
+	defer client.EndSession(ctx)
 	attachments, attachmentErr := readPortAttachments(ctx, client, site.EffectiveID(), switchMAC)
 
 	ids := map[int]string{}
