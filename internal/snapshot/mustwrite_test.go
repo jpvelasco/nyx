@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -37,12 +38,14 @@ func TestMustWrite(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fixture.json")
 	mustWrite(t, path, []byte(`{"a":1}`))
-	got, err := os.ReadFile(path)
+	got, err := fs.ReadFile(os.DirFS(dir), "fixture.json")
 	if err != nil || string(got) != `{"a":1}` {
 		t.Fatalf("read back %q, %v", got, err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0o077 != 0 {
-		t.Fatalf("fixture must be owner-only, got %v (%v)", info.Mode(), err)
+	if runtime.GOOS != "windows" { // POSIX permissions are not enforced on Windows
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Fatalf("fixture must be owner-only, got %v (%v)", info.Mode(), err)
+		}
 	}
 	rec := &failRecorder{TB: t}
 	mustWrite(rec, filepath.Join(dir, "missing-dir", "fixture.json"), []byte("x"))
