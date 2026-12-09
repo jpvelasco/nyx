@@ -6,7 +6,7 @@ Brief description of what this PR does.
 - Change 2
 
 ## Testing
-- [ ] Tests pass locally
+- [ ] `go test -p 1 ./...` passed on the final commit of this PR (re-run after any later edit; a retest of affected packages only does not count)
 - [ ] Tested on: (OS/environment)
 
 ## Documentation
