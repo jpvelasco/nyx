@@ -1654,12 +1654,17 @@ func (s *Server) toolOpnsenseFirewallLogStats(ctx context.Context, args map[stri
 	if err != nil {
 		return errResult(err.Error())
 	}
-	rows, err := s.opnsenseSvc.FirewallLogStats(ctx, opts, limit, argString(args, "group_by"))
+	groupBy := argString(args, "group_by")
+	rows, err := s.opnsenseSvc.FirewallLogStats(ctx, opts, limit, groupBy)
 	if err != nil {
 		return errResult(fmt.Sprintf("opnsense firewall log stats request failed: %v", err))
 	}
 	if metadataOnly {
-		return firewallLogResult(map[string]int{"group_count": len(rows)})
+		summary, err := firewallLogStatsMetadata(groupBy, rows)
+		if err != nil {
+			return errResult(fmt.Sprintf("opnsense firewall log stats response rejected: %v", err))
+		}
+		return firewallLogResult(summary)
 	}
 	return firewallLogResult(rows)
 }
