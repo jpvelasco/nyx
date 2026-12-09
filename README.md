@@ -22,9 +22,8 @@ Every command produces structured JSON for automation and AI agent consumption.
 # Install prebuilt binary (recommended)
 npm install -g nyx-audit-cli
 
-# If npm blocked the postinstall script (Ubuntu 26+, hardened envs), just run nyx once —
-# it detects the missing binary and downloads it automatically. Or manually:
-#   node $(npm root -g)/nyx-audit-cli/install.js
+# The binary ships as a per-platform optional dependency (nyx-audit-cli-<os>-<arch>);
+# no install script runs, so npm's allow-scripts policy cannot block it.
 
 # Or build from source (requires the Go version in go.mod, currently 1.26.8)
 git clone https://github.com/jpvelasco/nyx.git && cd nyx && make build

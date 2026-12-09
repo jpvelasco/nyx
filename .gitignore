@@ -3,6 +3,7 @@ netaudit
 netaudit-*
 /nyx
 nyx-*
+!nyx-audit-cli-*
 *.exe
 *.out
 /dist/
@@ -14,6 +15,9 @@ vendor/
 npm/node_modules/
 npm/bin/netaudit-*
 npm/bin/nyx-*
+npm/bin/nyx
+npm/bin/nyx.exe
+npm/packages/*/bin/
 
 # IDE
 .idea/

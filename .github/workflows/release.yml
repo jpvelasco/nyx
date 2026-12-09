@@ -30,8 +30,7 @@ jobs:
           # Query the registry directly: `npm show` exit codes do not reliably
           # distinguish "version absent" from "registry unreachable". A
           # destructive re-cut (GoReleaser --clean swapping the hosted binaries
-          # out from under an already-published npm package's immutable
-          # checksums) is worse than a failed run, so anything that is not a
+          # out from under an already-published npm package) is worse than a failed run, so anything that is not a
           # definitive 404 fails closed.
           STATUS="$(curl -s -o /dev/null -w '%{http_code}' \
             "https://registry.npmjs.org/nyx-audit-cli/${VERSION}")"
@@ -91,13 +90,6 @@ jobs:
             exit 1
           fi
           echo "all 7 expected assets present"
-          # Embed from the published asset, not the local rebuild: GoReleaser
-          # rebuilds archives with different bytes (mtime-embedded), so dist/
-          # would drift from the hosted binaries.
-          URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
-            --jq '.assets[] | select(.name=="checksums.txt") | .browser_download_url')"
-          curl -fsSL "$URL" -o dist/checksums.txt
-          echo "embedded checksums synced to published asset"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
@@ -105,17 +97,39 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Embed binary checksums into npm package
-        run: node scripts/embed-checksums.js dist/checksums.txt npm/package.json
-
       - name: Pin npm (trusted publishing needs >=11.5.1)
         run: npm install -g npm@11.21.0
+
+      - name: Copy binaries into platform packages
+        run: node npm/copy-binaries.js dist/artifacts.json npm/packages
+
+      # Platform packages publish first so a failure never ships a launcher
+      # whose pinned binaries are missing. Already-published versions are
+      # skipped so a partially failed release can be re-run.
+      - name: Publish platform packages
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          for dir in npm/packages/*/; do
+            name="$(node -p "require('./${dir}package.json').name")"
+            if npm view "${name}@${VERSION}" version >/dev/null 2>&1; then
+              echo "${name}@${VERSION} already published; skipping"
+              continue
+            fi
+            (cd "$dir" && npm version "$VERSION" --no-git-tag-version && npm publish --access public)
+          done
 
       - name: Publish npm package
         working-directory: npm
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          npm version "$VERSION" --no-git-tag-version
+          node -e '
+            const fs = require("fs");
+            const v = process.argv[1];
+            const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            p.version = v;
+            for (const d of Object.keys(p.optionalDependencies)) p.optionalDependencies[d] = v;
+            fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
+          ' "$VERSION"
           npm publish --access public
 
       - name: Summary

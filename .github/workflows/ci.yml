@@ -124,6 +124,11 @@ jobs:
         run: |
           go test ./... -v -race -coverprofile=coverage.out -covermode=atomic
           tr -d '\r' < coverage.out > coverage.tmp && mv coverage.tmp coverage.out
+      # npm launcher, copy script and platform-package consistency (#434). Runs
+      # on the same 3-OS matrix so path handling is exercised on every host.
+      - name: npm package tests
+        working-directory: npm
+        run: node --test
       # Upload per-OS coverage so Codecov merges all legs. A Linux-only report
       # understates true coverage; merging the OS matrix reflects it.
       # use_pypi: true — install CLI from PyPI instead of cli.codecov.io so we
