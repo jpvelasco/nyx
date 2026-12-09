@@ -62,10 +62,7 @@ func (windowsReader) Read(target string) (Cred, bool, error) {
 	if ret == 0 || outPtr == nil {
 		return Cred{}, false, nil
 	}
-	defer func() {
-		// CredFree returns void, so Call's results carry no information.
-		_, _, _ = procCredFree.Call(uintptr(unsafe.Pointer(outPtr))) // #nosec G103 - release CredReadW memory // nosemgrep
-	}()
+	defer procCredFree.Call(uintptr(unsafe.Pointer(outPtr))) // #nosec G103 - release CredReadW memory // nosemgrep
 	return decodeCredential(outPtr), true, nil
 }
 

@@ -17,6 +17,11 @@ linters:
     - nolintlint
 
   settings:
+    errcheck:
+      exclude-functions:
+        # LazyProc.Call always returns a non-nil error: it is the stale GetLastError
+        # value, meaningful only when the first return value signals failure.
+        - (*golang.org/x/sys/windows.LazyProc).Call
     nolintlint:
       # A //nolint directive must suppress a live finding, name its linter and carry a reason.
       allow-unused: false
