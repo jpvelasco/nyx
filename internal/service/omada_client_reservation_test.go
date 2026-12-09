@@ -157,6 +157,10 @@ func TestApplyClientReservation(t *testing.T) {
 		t.Fatalf("already-reserved apply = %+v, %v", res, err)
 	}
 
+	if _, err := svc.ApplyClientReservation(ctx, opts, OmadaClientReservationRequest{ClientMAC: "x", NetworkID: "n2", IP: "10.0.60.20"}, true); err == nil {
+		t.Fatal("an invalid request must fail the apply")
+	}
+
 	bad := OmadaClientReservationRequest{ClientMAC: rsvClient, NetworkID: "n2", IP: "10.0.70.5"}
 	if _, err := svc.ApplyClientReservation(ctx, opts, bad, false); err == nil || !strings.Contains(err.Error(), "refused") || !strings.Contains(err.Error(), "outside") {
 		t.Fatalf("refused plan on real apply: %v", err)
