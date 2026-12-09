@@ -31,21 +31,9 @@ func (*OmadaProvider) ObservePerformance(ctx context.Context, opts providers.Imp
 			}
 			s.Status = "available"
 			s.ConfiguredSpeed = r.ConfiguredSpeed
-			s.RxBytes = r.RxBytes
-			s.TxBytes = r.TxBytes
-			s.RxErrors = r.RxErrors
-			s.TxErrors = r.TxErrors
-			s.RxRate = r.Status.RxRate
-			s.TxRate = r.Status.TxRate
-			if r.Status.Link != nil && (*r.Status.Link == 0 || *r.Status.Link == 1) {
-				up := *r.Status.Link == 1
-				s.LinkUp = &up
-				if up && r.Status.Speed != nil {
-					if speed, ok := map[int]int{1: 10, 2: 100, 3: 1000, 4: 10000}[*r.Status.Speed]; ok {
-						s.ObservedMbps = &speed
-					}
-				}
-			}
+			rt := r.Runtime()
+			s.RxBytes, s.TxBytes, s.RxErrors, s.TxErrors = rt.RxBytes, rt.TxBytes, rt.RxErrors, rt.TxErrors
+			s.RxRate, s.TxRate, s.LinkUp, s.ObservedMbps = rt.RxRate, rt.TxRate, rt.LinkUp, rt.NegotiatedMbps
 		}
 	case "channel":
 		rows, err := c.ChannelUsage(ctx, id)

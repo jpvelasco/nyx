@@ -107,7 +107,8 @@ const BandWidthCtrlOff = 0
 // switch-port overview and uplink-info rows. A connected copper port left
 // on Auto reports linkSpeed 0; that is the configured setting, not
 // "unknown" or "down". Negotiated link state is not on this surface —
-// per-port detail/stat paths return errorCode -1600. Client-link-topology
+// per-port detail/stat paths return errorCode -1600; it comes from the
+// counters surface (PortCounters.Runtime). Client-link-topology
 // is the fallback signal for the managed→unmanaged hop.
 const LinkSpeedConfigured = "configured"
 

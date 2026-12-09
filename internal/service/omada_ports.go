@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	omadabackend "github.com/jpvelasco/nyx/internal/backends/omada"
 )
@@ -47,7 +48,10 @@ type OmadaSwitchPort struct {
 	SwitchNetworkIsolation map[string]bool `json:"switch_network_isolation,omitempty"`
 	LinkSpeed              int             `json:"link_speed"`
 	Duplex                 int             `json:"duplex"`
-	LinkSpeedSource        string          `json:"link_speed_source"` // always "configured"; negotiated speed is not on the Open API
+	LinkSpeedSource        string          `json:"link_speed_source"` // always "configured"; negotiated state is in runtime
+	// Runtime is the operational view from the counters surface; it is set
+	// only by ListSwitchPorts and never feeds plan revisions.
+	Runtime *OmadaPortRuntime `json:"runtime,omitempty"`
 }
 
 // OmadaLanProfile is a site-wide LAN profile with resolved network names:
@@ -162,6 +166,11 @@ func (s *OmadaService) ListSwitchPorts(ctx context.Context, opts OmadaOptions, s
 	for i := range ports {
 		out = append(out, *portObservation(ports[i], profiles, netName))
 	}
+	counters, countersErr := client.PortCounters(ctx, siteID)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	attachPortRuntime(out, counters, countersErr, time.Now().UTC())
 	return out, nil
 }
 

@@ -25,6 +25,42 @@ type PortCounters struct {
 	} `json:"portStatus"`
 }
 
+// PortRuntime is the operational view of one switch port taken from the
+// counters surface. It is separate from the configured speed on the overview
+// rows: a port left on Auto has a configured speed of 0 while the runtime
+// block reports what was negotiated. Every field is nil when the controller
+// did not report it; nothing is defaulted to zero.
+type PortRuntime struct {
+	LinkUp         *bool
+	NegotiatedMbps *int
+	RxRate, TxRate *uint64
+	RxBytes        *uint64
+	TxBytes        *uint64
+	RxErrors       *uint64
+	TxErrors       *uint64
+}
+
+// negotiatedMbps maps the controller's runtime speed code to Mbit/s.
+var negotiatedMbps = map[int]int{1: 10, 2: 100, 3: 1000, 4: 10000}
+
+// Runtime returns the operational facts in the counters row. A negotiated
+// speed is only reported for a port the controller says is up and whose speed
+// code is recognized.
+func (p PortCounters) Runtime() PortRuntime {
+	r := PortRuntime{RxRate: p.Status.RxRate, TxRate: p.Status.TxRate, RxBytes: p.RxBytes, TxBytes: p.TxBytes, RxErrors: p.RxErrors, TxErrors: p.TxErrors}
+	if p.Status.Link == nil || (*p.Status.Link != 0 && *p.Status.Link != 1) {
+		return r
+	}
+	up := *p.Status.Link == 1
+	r.LinkUp = &up
+	if up && p.Status.Speed != nil {
+		if mbps, ok := negotiatedMbps[*p.Status.Speed]; ok {
+			r.NegotiatedMbps = &mbps
+		}
+	}
+	return r
+}
+
 func (c *Client) PortCounters(ctx context.Context, siteID string) ([]PortCounters, error) {
 	rows, _, err := fetchPaged[PortCounters](ctx, c, fmt.Sprintf("sites/%s/switches/ports/counters", siteID), defaultPageSize)
 	return rows, err
