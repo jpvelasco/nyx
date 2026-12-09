@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jpvelasco/nyx/internal/audit"
 	"github.com/jpvelasco/nyx/internal/backends/nmap"
@@ -36,6 +37,7 @@ var toolHandlers = map[string]toolHandler{
 	"load_spec":                        (*Server).toolLoadSpec,
 	"get_interfaces":                   (*Server).toolGetInterfaces,
 	"ping_target":                      (*Server).toolPingTarget,
+	"service_triage":                   (*Server).toolServiceTriage,
 	"run_doctor":                       (*Server).toolRunDoctor,
 	"provider_list":                    (*Server).toolProviderList,
 	"credentials_status":               (*Server).toolCredentialsStatus,
@@ -316,6 +318,27 @@ func (s *Server) toolPingTarget(ctx context.Context, args map[string]interface{}
 		return errResult(fmt.Sprintf("ping failed: %v", err))
 	}
 	return okResult(toJSON(pingResult))
+}
+
+func (s *Server) toolServiceTriage(ctx context.Context, args map[string]interface{}) toolDispatchResult {
+	target := argString(args, "target")
+	if target == "" {
+		return errResult("target parameter is required")
+	}
+	port := argIntDefault(args, "port", 0)
+	if port == 0 {
+		return errResult("port parameter is required")
+	}
+	report, err := s.checkSvc.TriageService(ctx, service.ServiceTriageRequest{
+		Host: target, Port: port, Scheme: argString(args, "scheme"),
+		HealthPath: argString(args, "health_path"), ReadinessPath: argString(args, "readiness_path"),
+		SkipTLSVerify: argBoolDefault(args, "skip_tls_verify", false),
+		Timeout:       time.Duration(argIntDefault(args, "timeout_seconds", 0)) * time.Second,
+	})
+	if err != nil {
+		return errResult(fmt.Sprintf("service triage failed: %v", err))
+	}
+	return okResult(toJSON(report))
 }
 
 func (s *Server) toolRunDoctor(_ context.Context, args map[string]interface{}) toolDispatchResult {

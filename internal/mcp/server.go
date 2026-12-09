@@ -479,6 +479,23 @@ func (s *Server) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			},
 		},
 		{
+			Name:        "service_triage",
+			Description: "Triage ONE explicit service endpoint from this host without guessing ports: one ICMP echo, one TCP connect, and optional HTTP GETs of a health path and a readiness path. Results stay separate (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with vantage (route device, gateway, source addresses), proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or touches Docker or firewalls. Host and container-network evidence is not collected. target must be an IP address. Read-only.",
+			InputSchema: inputSchema{
+				Type: "object",
+				Properties: map[string]propSchema{
+					"host":            {Type: "string", Description: "Service IP address"},
+					"port":            {Type: "integer", Description: "Service TCP port (1-65535)"},
+					"scheme":          {Type: "string", Description: "Optional http or https; enables the HTTP reads"},
+					"health_path":     {Type: "string", Description: "GET path for the health read (default /)"},
+					"readiness_path":  {Type: "string", Description: "Optional GET path for a separate readiness read"},
+					"skip_tls_verify": {Type: "boolean", Description: "Skip TLS verification for HTTPS reads"},
+					"timeout_seconds": {Type: "integer", Description: "Per-read timeout in seconds (default 5, max 15)"},
+				},
+				Required: []string{"target", "port"},
+			},
+		},
+		{
 			Name:        "get_interfaces",
 			Description: "List all network interfaces and their addresses.",
 			InputSchema: inputSchema{
