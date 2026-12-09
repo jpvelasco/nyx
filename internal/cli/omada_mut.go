@@ -37,8 +37,7 @@ func buildOmadaPlanCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&providerSite, "site", "", "Site name (defaults to first site)")
-	addProviderFlags(cmd, "omada")
+	addOmadaProviderFlags(cmd)
 	return cmd
 }
 
@@ -93,8 +92,7 @@ func buildOmadaApplyACLCmd() *cobra.Command {
 	cmd.Flags().StringVar(&policyName, "policy-name", "", "Optional policy name")
 	cmd.Flags().BoolVar(&postAudit, "post-audit", true, "Run a targeted isolation audit after a real apply")
 	addDryRunFlag(cmd, &dryRun)
-	cmd.Flags().StringVar(&providerSite, "site", "", "Site name (defaults to first site)")
-	addProviderFlags(cmd, "omada")
+	addOmadaProviderFlags(cmd)
 	return cmd
 }
 
@@ -132,8 +130,7 @@ func bindOmadaPortFlags(cmd *cobra.Command, f *omadaPortFlags) {
 	cmd.Flags().StringVar(&f.verifyClient, "verify-client-mac", "", "Observe this client attachment and DHCP lease after guarded apply")
 	cmd.Flags().StringVar(&f.revision, "expected-revision", "", "Require the port configuration revision from a prior plan")
 	cmd.Flags().StringVar(&f.profileName, "profile-name", "", "Optional LAN profile name (derived when empty)")
-	cmd.Flags().StringVar(&providerSite, "site", "", "Site name (defaults to first site)")
-	addProviderFlags(cmd, "omada")
+	addOmadaProviderFlags(cmd)
 }
 
 func buildOmadaPlanPortCmd() *cobra.Command {
@@ -228,8 +225,7 @@ func bindOmadaLANFlags(cmd *cobra.Command, f *omadaLANFlags) {
 	cmd.Flags().BoolVar(&f.igmpSnoop, "igmp-snoop", false, "Enable IGMP snooping")
 	cmd.Flags().BoolVar(&f.mldSnoop, "mld-snoop", false, "Enable MLD snooping")
 	cmd.Flags().BoolVar(&f.delete, "delete", false, "Delete the named LAN")
-	cmd.Flags().StringVar(&providerSite, "site", "", "Site name (defaults to first site)")
-	addProviderFlags(cmd, "omada")
+	addOmadaProviderFlags(cmd)
 }
 
 func buildOmadaPlanLANCmd() *cobra.Command {
@@ -311,8 +307,7 @@ func bindOmadaSSIDFlags(cmd *cobra.Command, f *omadaSSIDFlags) {
 	cmd.Flags().StringVar(&f.security, "security", "", "Security mode")
 	cmd.Flags().StringVar(&f.band, "band", "", "Radio band")
 	cmd.Flags().BoolVar(&f.delete, "delete", false, "Delete the named SSID")
-	cmd.Flags().StringVar(&providerSite, "site", "", "Site name (defaults to first site)")
-	addProviderFlags(cmd, "omada")
+	addOmadaProviderFlags(cmd)
 }
 
 func buildOmadaPlanSSIDCmd() *cobra.Command {
@@ -385,6 +380,7 @@ func buildOmadaPlanNatCmd() *cobra.Command {
 		},
 	}
 	bindOmadaNatFlags(cmd, &f)
+	addOmadaProviderFlags(cmd)
 	return cmd
 }
 
@@ -416,6 +412,7 @@ func buildOmadaApplyNatCmd() *cobra.Command {
 		},
 	}
 	bindOmadaNatFlags(cmd, &f)
+	addOmadaProviderFlags(cmd)
 	addDryRunFlag(cmd, &dryRun)
 	return cmd
 }
@@ -503,10 +500,16 @@ func buildOmadaACLOrderCmd(apply bool) *cobra.Command {
 	cmd.Flags().StringVar(&scope, "scope", "", "ACL enforcement point: switch, gateway or eap")
 	cmd.Flags().StringVar(&before, "expected", "", "Comma-separated rule IDs in observed order")
 	cmd.Flags().StringVar(&after, "desired", "", "Comma-separated rule IDs in desired order")
-	cmd.Flags().StringVar(&providerSite, "site", "", "Controller site name")
-	addProviderFlags(cmd, "omada")
+	addOmadaProviderFlags(cmd)
 	if apply {
 		addDryRunFlag(cmd, &dryRun)
 	}
 	return cmd
+}
+
+// addOmadaProviderFlags binds the provider surface shared by every Omada
+// subcommand: --site plus the host, profile, credential and TLS flags.
+func addOmadaProviderFlags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&providerSite, "site", "", "Site name (defaults to first site)")
+	addProviderFlags(cmd, "omada")
 }
