@@ -490,47 +490,80 @@ func (c *Client) GetFirewallRules(ctx context.Context) ([]FirewallRule, error) {
 	}
 	out := make([]FirewallRule, 0, len(raw))
 	for _, row := range raw {
-		var fields struct {
-			*FirewallRule
-			Interface    json.RawMessage `json:"interface"`
-			Categories   json.RawMessage `json:"categories"`
-			Enabled      json.RawMessage `json:"enabled"`
-			SourceNot    json.RawMessage `json:"source_not"`
-			DestNot      json.RawMessage `json:"destination_not"`
-			InterfaceNot json.RawMessage `json:"interfacenot"`
-			Quick        json.RawMessage `json:"quick"`
-			Schedule     string          `json:"sched"`
-			Gateway      string          `json:"gateway"`
-			TagMatch     string          `json:"tagged"`
-			ICMPTypes    string          `json:"icmptype"`
-			ICMP6Types   string          `json:"icmp6type"`
-			TCPFlags     string          `json:"tcpflags1"`
-			TCPMasks     string          `json:"tcpflags2"`
-			ReceivedOn   json.RawMessage `json:"received-on"`
-		}
-		var rule FirewallRule
-		fields.FirewallRule = &rule
-		if err := json.Unmarshal(row, &fields); err != nil {
-			return nil, fmt.Errorf("decoding firewall rule: %w", err)
+		rule, err := decodeFirewallRule(row)
+		if err != nil {
+			return nil, err
 		}
 		if rule.RuleUUID == "" && rule.Action == "" {
 			return nil, fmt.Errorf("firewall rule inventory has an invalid row")
 		}
-		rule.Interface = decodeStringList(fields.Interface)
-		rule.Categories = decodeStringList(fields.Categories)
-		rule.ExtraConditions = decodeLooseBool(fields.SourceNot) || decodeLooseBool(fields.DestNot) || decodeLooseBool(fields.InterfaceNot) || (len(fields.Quick) > 0 && !decodeLooseBool(fields.Quick)) ||
-			fields.Schedule != "" || fields.Gateway != "" || len(decodeStringList(fields.ReceivedOn)) > 0 ||
-			fields.TagMatch != "" || fields.ICMPTypes != "" || fields.ICMP6Types != "" || fields.TCPFlags != "" || fields.TCPMasks != ""
-		rule.EnabledUnknown = configToggle(fields.Enabled) == "unknown"
-		rule.Disabled = !decodeLooseBool(fields.Enabled)
-		if rule.Disabled {
-			rule.Enabled = "0"
-		} else {
-			rule.Enabled = "1"
-		}
 		out = append(out, rule)
 	}
 	return out, nil
+}
+
+// decodeFirewallRule decodes one firewall rule record. The listing rows and
+// the detail endpoint share this decoder so a listed rule and its detail
+// record cannot drift apart. Scalar choice fields may arrive either as plain
+// strings (listing) or as OPNsense select maps (detail).
+func decodeFirewallRule(row json.RawMessage) (FirewallRule, error) {
+	var fields struct {
+		*FirewallRule
+		Interface    json.RawMessage `json:"interface"`
+		Categories   json.RawMessage `json:"categories"`
+		Enabled      json.RawMessage `json:"enabled"`
+		Action       json.RawMessage `json:"action"`
+		Protocol     json.RawMessage `json:"protocol"`
+		Direction    json.RawMessage `json:"direction"`
+		IPProtocol   json.RawMessage `json:"ipprotocol"`
+		SourceNot    json.RawMessage `json:"source_not"`
+		DestNot      json.RawMessage `json:"destination_not"`
+		InterfaceNot json.RawMessage `json:"interfacenot"`
+		Quick        json.RawMessage `json:"quick"`
+		Schedule     string          `json:"sched"`
+		Gateway      string          `json:"gateway"`
+		TagMatch     string          `json:"tagged"`
+		ICMPTypes    string          `json:"icmptype"`
+		ICMP6Types   string          `json:"icmp6type"`
+		TCPFlags     string          `json:"tcpflags1"`
+		TCPMasks     string          `json:"tcpflags2"`
+		ReceivedOn   json.RawMessage `json:"received-on"`
+	}
+	var rule FirewallRule
+	fields.FirewallRule = &rule
+	if err := json.Unmarshal(row, &fields); err != nil {
+		return rule, fmt.Errorf("decoding firewall rule: %w", err)
+	}
+	rule.Action = selectedScalar(fields.Action)
+	rule.Protocol = selectedScalar(fields.Protocol)
+	rule.Direction = selectedScalar(fields.Direction)
+	rule.IPProtocol = selectedScalar(fields.IPProtocol)
+	rule.Interface = decodeStringList(fields.Interface)
+	rule.Categories = decodeStringList(fields.Categories)
+	rule.ExtraConditions = decodeLooseBool(fields.SourceNot) || decodeLooseBool(fields.DestNot) || decodeLooseBool(fields.InterfaceNot) || (len(fields.Quick) > 0 && !decodeLooseBool(fields.Quick)) ||
+		fields.Schedule != "" || fields.Gateway != "" || len(decodeStringList(fields.ReceivedOn)) > 0 ||
+		fields.TagMatch != "" || fields.ICMPTypes != "" || fields.ICMP6Types != "" || fields.TCPFlags != "" || fields.TCPMasks != ""
+	rule.EnabledUnknown = configToggle(fields.Enabled) == "unknown"
+	rule.Disabled = !decodeLooseBool(fields.Enabled)
+	if rule.Disabled {
+		rule.Enabled = "0"
+	} else {
+		rule.Enabled = "1"
+	}
+	return rule, nil
+}
+
+// selectedScalar returns a plain string value, or the selected key of an
+// OPNsense select map. Unrecognized shapes yield "".
+func selectedScalar(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	if picked := decodeStringList(raw); len(picked) == 1 {
+		return picked[0]
+	}
+	return ""
 }
 
 // buildTLSConfig creates a TLS config based on the provided options.

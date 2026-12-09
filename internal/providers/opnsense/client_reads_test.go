@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -626,5 +627,91 @@ func TestReadsIssueNoMutations(t *testing.T) {
 	}
 	if sawPost {
 		t.Error("a read issued a non-GET request — reads must never mutate")
+	}
+}
+
+// #421 — detail envelopes and identifier namespaces, synthetic fixtures only.
+func TestGetFirewallRuleEnvelopes(t *testing.T) {
+	const id = "11111111-2222-3333-4444-555555555555"
+	listed := `{"uuid":"` + id + `","enabled":"1","action":"pass","interface":["lan"],"source_net":"any","destination_net":"any","description":"fixture"}`
+	cases := []struct {
+		name, body string
+		wantErr    string
+		check      func(t *testing.T, r *FirewallRule)
+	}{
+		{name: "top-level object", body: listed, check: func(t *testing.T, r *FirewallRule) {
+			if r.RuleUUID != id || r.Disabled || r.Action != "pass" {
+				t.Errorf("rule = %+v", r)
+			}
+		}},
+		{name: "rule envelope with select maps", body: `{"rule":{"enabled":"1","action":{"pass":{"value":"Pass","selected":1},"block":{"value":"Block","selected":0}},"interface":{"lan":{"value":"LAN","selected":1},"wan":{"value":"WAN","selected":0}},"protocol":{"any":{"value":"any","selected":0},"TCP":{"value":"TCP","selected":1}},"source_net":"any","destination_net":"any","description":"fixture"}}`, check: func(t *testing.T, r *FirewallRule) {
+			if r.RuleUUID != id || r.Action != "pass" || r.Protocol != "TCP" || len(r.Interface) != 1 || r.Interface[0] != "lan" {
+				t.Errorf("rule = %+v", r)
+			}
+		}},
+		{name: "empty top-level array", body: `[]`, wantErr: "resource not found"},
+		{name: "empty rule array", body: `{"rule":[]}`, wantErr: "resource not found"},
+		{name: "empty object", body: `{}`, wantErr: "resource not found"},
+		{name: "null rule", body: `{"rule":null}`, wantErr: "resource not found"},
+		{name: "non-empty array", body: `[{"uuid":"` + id + `"}]`, wantErr: "malformed firewall rule detail"},
+		{name: "scalar envelope", body: `"nope"`, wantErr: "malformed firewall rule detail"},
+		{name: "truncated", body: `{"rule":`, wantErr: "decoding firewall rule response"},
+		{name: "different rule returned", body: `{"uuid":"99999999-2222-3333-4444-555555555555","action":"pass"}`, wantErr: "malformed firewall rule detail"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/firewall/filter/get_rule/"+id {
+					t.Errorf("path = %q", r.URL.Path)
+				}
+				testutil.WriteBody(w, tc.body)
+			}))
+			rule, err := c.GetFirewallRule(context.Background(), id)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), "cannot unmarshal") {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.check(t, rule)
+		})
+	}
+}
+
+func TestGetFirewallRuleRejectsUnsafeIdentifiers(t *testing.T) {
+	c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request %q", r.URL.Path)
+	}))
+	for _, id := range []string{"", " ", "../x", "a/b", "a?b", "a#b"} {
+		if _, err := c.GetFirewallRule(context.Background(), id); err == nil || !strings.Contains(err.Error(), "invalid firewall rule identifier") {
+			t.Errorf("id %q: error = %v", id, err)
+		}
+	}
+}
+
+// A listed row and its detail record must decode identically.
+func TestListedRuleRoundTripsThroughDetail(t *testing.T) {
+	const id = "11111111-2222-3333-4444-555555555555"
+	row := `{"uuid":"` + id + `","enabled":"0","action":"block","interface":"lan","source_net":"10.0.0.5","destination_net":"any","description":"fixture"}`
+	c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/search_rule") {
+			testutil.WriteBody(w, `{"total":1,"rowCount":1,"current":1,"rows":[`+row+`]}`)
+			return
+		}
+		testutil.WriteBody(w, `{"rule":`+row+`}`)
+	}))
+	list, err := c.GetFirewallRules(context.Background())
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %v, %v", list, err)
+	}
+	got, err := c.GetFirewallRule(context.Background(), list[0].RuleUUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(*got, list[0]) {
+		t.Errorf("detail %+v != listed %+v", *got, list[0])
 	}
 }
