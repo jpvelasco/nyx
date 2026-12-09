@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/jpvelasco/nyx/internal/testutil"
 )
 
 // reservationFakeController serves one client with a fixed address on a
@@ -14,7 +16,7 @@ import (
 func reservationFakeController(t *testing.T) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ok := func(result string) { _, _ = w.Write([]byte(`{"errorCode":0,"msg":"","result":` + result + `}`)) }
+		ok := func(result string) { testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":`+result+`}`) }
 		switch strings.TrimPrefix(r.URL.Path, "/openapi/v1/abc123/sites/s1/") {
 		case "/api/info":
 			ok(`{"controllerVer":"6.4.5.1","apiVer":"2.0","omadacId":"abc123","configured":true}`)
@@ -75,13 +77,13 @@ func TestClientReservationCommandsSurfaceServiceErrors(t *testing.T) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/info":
-			_, _ = w.Write([]byte(`{"errorCode":0,"result":{"controllerVer":"6.4.5.1","apiVer":"2.0","omadacId":"abc123","configured":true}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":{"controllerVer":"6.4.5.1","apiVer":"2.0","omadacId":"abc123","configured":true}}`)
 		case "/openapi/authorize/token":
-			_, _ = w.Write([]byte(`{"errorCode":0,"result":{"accessToken":"tok"}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":{"accessToken":"tok"}}`)
 		case "/openapi/v1/abc123/sites":
-			_, _ = w.Write([]byte(`{"errorCode":0,"result":{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}}`)
 		default:
-			_, _ = w.Write([]byte(`{"errorCode":-1005,"msg":"no permission","result":null}`))
+			testutil.WriteBody(w, `{"errorCode":-1005,"msg":"no permission","result":null}`)
 		}
 	}))
 	t.Cleanup(ts.Close)
