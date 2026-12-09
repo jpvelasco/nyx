@@ -97,7 +97,7 @@ func TestReleaseWorkflowKeepsTrustedPublishing(t *testing.T) {
 			t.Errorf("release.yml contains %q; publishing must stay token-free with provenance", banned)
 		}
 	}
-	for _, want := range []string{"npm/copy-binaries.js", "Publish platform packages", "optionalDependencies"} {
+	for _, want := range []string{"npm/copy-binaries.js", "Publish platform packages", "optionalDependencies", "dist.integrity", "refusing to publish a launcher"} {
 		if !strings.Contains(wf, want) {
 			t.Errorf("release.yml must contain %q", want)
 		}
