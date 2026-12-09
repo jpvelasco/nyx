@@ -65,7 +65,6 @@ var doctorCmd = &cobra.Command{
 		logPath := logger.DefaultPath()
 		logDir := filepath.Dir(logPath) // "." when home is unknown — never panics
 		logDirCheck := models.NewCheckResult("doctor", "log_directory", "local", logDir)
-		//nolint:gosec
 		if err := os.MkdirAll(logDir, 0700); err != nil { // nosemgrep
 			logDirCheck.Status = models.StatusFail
 			logDirCheck.Summary = fmt.Sprintf("can't create log directory %s: %v", logDir, err)

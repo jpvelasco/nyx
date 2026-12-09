@@ -126,7 +126,6 @@ func DefaultPath() string {
 // creation against concurrent processes.
 func Open(path string) (s *Store, err error) {
 	s = &Store{path: path, data: map[string]map[string]Entry{}}
-	//nolint:gosec
 	if err := os.MkdirAll(filepath.Dir(filepath.Clean(path)), 0700); err != nil { // nosemgrep — 0700 is the least-privilege permission for a directory
 		return nil, fmt.Errorf("creating credential directory: %w", err)
 	}

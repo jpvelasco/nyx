@@ -17,7 +17,7 @@ func dnsCtx() context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), dnsTimeout)
 	// cancel is deferred by the test runner's process exit;
 	// each call site that needs explicit cleanup creates its own context.
-	//nolint:errcheck // cancel intentionally not deferred here — tests are short-lived
+
 	_ = cancel
 	return ctx
 }

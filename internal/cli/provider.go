@@ -182,7 +182,6 @@ func buildImportCmd(p providers.Provider) *cobra.Command {
 				return err
 			}
 			if providerOutFile != "" {
-				//nolint:gosec
 				if err := os.WriteFile(providerOutFile, out, 0600); err != nil { // nosemgrep
 					return fmt.Errorf("writing spec: %w", err)
 				}

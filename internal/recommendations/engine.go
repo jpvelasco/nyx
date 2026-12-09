@@ -407,25 +407,25 @@ func generateFromGroups(groups []failureGroup, spec *intent.Spec, runner models.
 			}
 			switch cat {
 			case "vantage_point":
-				recs = append(recs, recommendVantagePoint(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendVantagePoint(g, spec, runner, priority)...)
 			case "isolation_breach":
-				recs = append(recs, recommendIsolationBreach(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendIsolationBreach(g, spec, runner, priority)...)
 			case "acl_not_enforced":
-				recs = append(recs, recommendACLEnforcement(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendACLEnforcement(g, spec, runner, priority)...)
 			case "network_unreachable":
-				recs = append(recs, recommendNetworkUnreachable(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendNetworkUnreachable(g, spec, runner, priority)...)
 			case "vpn_misconfigured":
-				recs = append(recs, recommendVPN(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendVPN(g, spec, runner, priority)...)
 			case "discovery_count":
-				recs = append(recs, recommendDiscovery(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendDiscovery(g, spec, runner, priority)...)
 			case "dns_failure":
-				recs = append(recs, recommendDNSFailure(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendDNSFailure(g, spec, runner, priority)...)
 			case "service_down":
-				recs = append(recs, recommendServiceDown(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendServiceDown(g, spec, runner, priority)...)
 			case "network_degraded":
-				recs = append(recs, recommendNetworkDegraded(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendNetworkDegraded(g, spec, runner, priority)...)
 			case "host_down_or_filtered":
-				recs = append(recs, recommendHostDown(g, spec, runner, priority)...) //nolint:revive
+				recs = append(recs, recommendHostDown(g, spec, runner, priority)...)
 			}
 			priority++
 		}

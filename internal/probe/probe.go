@@ -141,7 +141,7 @@ func Run(ctx context.Context, p Probe, cmd []string, skipHostKeyVerify bool) (st
 		}
 		var exitErr *ssh.ExitError
 		if errors.As(err, &exitErr) {
-			//nolint:staticcheck // SA1019 — ExitError.Waitmsg is deprecated; status is what callers need
+
 			return string(output), &RemoteError{err: fmt.Errorf("remote command failed with status %d: %w", exitErr.ExitStatus(), err), status: exitErr.ExitStatus()}
 		}
 		return string(output), err

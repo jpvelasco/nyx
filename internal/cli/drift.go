@@ -82,13 +82,11 @@ var driftCompareCmd = &cobra.Command{
 			return err
 		}
 
-		//nolint:gosec
 		baseline, err := snapshot.LoadSnapshot(filepath.Join(dir, args[0])) // nosemgrep
 		if err != nil {
 			return fmt.Errorf("loading baseline snapshot %s: %w", args[0], err)
 		}
 
-		//nolint:gosec
 		current, err := snapshot.LoadSnapshot(filepath.Join(dir, args[1])) // nosemgrep
 		if err != nil {
 			return fmt.Errorf("loading current snapshot %s: %w", args[1], err)

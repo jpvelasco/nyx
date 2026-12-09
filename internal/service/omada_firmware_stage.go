@@ -72,7 +72,7 @@ func saveFirmware(dir string, manifest stagedFirmware, data []byte) (string, err
 	if err != nil {
 		return "", errors.New("cannot create private staging file")
 	}
-	defer os.Remove(tmp.Name()) //nolint:errcheck
+	defer os.Remove(tmp.Name())
 	err = json.NewEncoder(tmp).Encode(manifest)
 	if err == nil {
 		_, err = tmp.Write(data)
