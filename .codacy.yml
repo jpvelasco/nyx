@@ -16,4 +16,5 @@ exclude_paths:
   - scripts/embed-checksums.test.js
   - AGENTS.md
   - CLAUDE.md
+  - .golangci.yml # golangci exclusions.rules is mis-read as a Semgrep rules block (duplicate-id false positive)
   - .codacy/tools-configs/**
