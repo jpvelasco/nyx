@@ -9,7 +9,7 @@ const path = require("node:path");
 
 const { locateBinary, platformPackage } = require("./run.js");
 
-const DEPS = { "nyx-audit-cli-linux-x64": "1.2.3", "nyx-audit-cli-win32-x64": "1.2.3" };
+const DEPS = { "nyx-audit-cli-linux-x64": "1.2.3", "nyx-audit-cli-windows-x64": "1.2.3" };
 const PKG = { version: "1.2.3", optionalDependencies: DEPS };
 
 function withTmp(fn) {
@@ -46,9 +46,9 @@ test("platformPackage only returns declared optional dependencies", () => {
 
 test("locateBinary resolves the binary from the matching platform package", () => {
   withTmp((dir) => {
-    const resolve = installPlatform(dir, "nyx-audit-cli-win32-x64", "1.2.3", "nyx.exe");
+    const resolve = installPlatform(dir, "nyx-audit-cli-windows-x64", "1.2.3", "nyx.exe");
     const bin = locateBinary({ platform: "win32", arch: "x64", pkg: PKG, dir, resolve });
-    assert.equal(bin, path.join(dir, "node_modules", "nyx-audit-cli-win32-x64", "bin", "nyx.exe"));
+    assert.equal(bin, path.join(dir, "node_modules", "nyx-audit-cli-windows-x64", "bin", "nyx.exe"));
   });
 });
 
@@ -67,7 +67,7 @@ test("locateBinary reports a missing platform package or binary", () => {
     const resolve = installPlatform(dir, "nyx-audit-cli-linux-x64", "1.2.3", null);
     assert.throws(
       () => locateBinary({ platform: "win32", arch: "x64", pkg: PKG, dir, resolve }),
-      /nyx-audit-cli-win32-x64 is not installed/
+      /nyx-audit-cli-windows-x64 is not installed/
     );
     assert.throws(
       () => locateBinary({ platform: "linux", arch: "x64", pkg: PKG, dir, resolve }),

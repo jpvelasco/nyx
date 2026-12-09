@@ -23,7 +23,9 @@ test("platform packages match the launcher's optional dependencies", () => {
 
   for (const dir of dirs) {
     const pkg = readPackage(path.join(packagesDir, dir, "package.json"));
-    const [, platform, arch] = dir.match(/^nyx-audit-cli-([a-z0-9]+)-([a-z0-9]+)$/);
+    const [, segment, arch] = dir.match(/^nyx-audit-cli-([a-z0-9]+)-([a-z0-9]+)$/);
+    // Windows packages say "windows" in the name; Node's os value is "win32".
+    const platform = segment === "windows" ? "win32" : segment;
     assert.equal(pkg.name, dir);
     assert.equal(pkg.version, main.optionalDependencies[dir]);
     assert.deepEqual(pkg.os, [platform]);

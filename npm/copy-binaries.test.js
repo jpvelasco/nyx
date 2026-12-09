@@ -34,19 +34,19 @@ const ARCHIVE = { type: "Archive", name: "x.zip", path: "dist/x.zip", goos: "win
 
 test("copyBinaries places each GoReleaser binary into its platform package", () => {
   withTmp((dir) => {
-    const packages = ["nyx-audit-cli-win32-x64", "nyx-audit-cli-linux-arm64"];
+    const packages = ["nyx-audit-cli-windows-x64", "nyx-audit-cli-linux-arm64"];
     setup(dir, packages, [WIN, LINUX]);
     const copied = copyBinaries([WIN, LINUX, ARCHIVE], path.join(dir, "packages"), dir);
-    assert.deepEqual(copied, ["nyx-audit-cli-linux-arm64", "nyx-audit-cli-win32-x64"]);
+    assert.deepEqual(copied, ["nyx-audit-cli-linux-arm64", "nyx-audit-cli-windows-x64"]);
     const out = (pkg, bin) => fs.readFileSync(path.join(dir, "packages", pkg, "bin", bin), "utf8");
-    assert.equal(out("nyx-audit-cli-win32-x64", "nyx.exe"), "windows-amd64");
+    assert.equal(out("nyx-audit-cli-windows-x64", "nyx.exe"), "windows-amd64");
     assert.equal(out("nyx-audit-cli-linux-arm64", "nyx"), "linux-arm64");
   });
 });
 
 test("copyBinaries fails when a platform package gets no binary", () => {
   withTmp((dir) => {
-    setup(dir, ["nyx-audit-cli-win32-x64", "nyx-audit-cli-darwin-x64"], [WIN]);
+    setup(dir, ["nyx-audit-cli-windows-x64", "nyx-audit-cli-darwin-x64"], [WIN]);
     assert.throws(
       () => copyBinaries([WIN], path.join(dir, "packages"), dir),
       /no binary built for: nyx-audit-cli-darwin-x64/
@@ -56,7 +56,7 @@ test("copyBinaries fails when a platform package gets no binary", () => {
 
 test("copyBinaries fails on a binary with no platform package", () => {
   withTmp((dir) => {
-    setup(dir, ["nyx-audit-cli-win32-x64"], [WIN, LINUX]);
+    setup(dir, ["nyx-audit-cli-windows-x64"], [WIN, LINUX]);
     assert.throws(
       () => copyBinaries([WIN, LINUX], path.join(dir, "packages"), dir),
       /no npm package for linux\/arm64/

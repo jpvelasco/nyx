@@ -15,8 +15,10 @@ function binaryName(platform) {
 
 // The platform package must be one the launcher declares, so an arbitrary
 // installed package can never be resolved and executed.
+// Windows packages are named "windows", not Node's "win32": a win32-x64 name
+// was refused by npm's spam filter at first publish.
 function platformPackage(platform, arch, optionalDependencies) {
-  const name = `nyx-audit-cli-${platform}-${arch}`;
+  const name = `nyx-audit-cli-${platform === "win32" ? "windows" : platform}-${arch}`;
   return Object.hasOwn(optionalDependencies || {}, name) ? name : undefined;
 }
 
