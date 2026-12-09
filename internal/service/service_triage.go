@@ -112,6 +112,10 @@ func (s *CheckService) TriageService(ctx context.Context, req ServiceTriageReque
 	if err != nil {
 		return nil, errors.New("host must be an IP address; resolve names first so a DNS failure is not mistaken for a service failure")
 	}
+	if addr.Zone() != "" {
+		return nil, errors.New("host must not carry an IPv6 zone")
+	}
+	addr = addr.Unmap() // check and use the same normalised address everywhere
 	if err := validateTriageTarget(addr); err != nil {
 		return nil, err
 	}
@@ -142,9 +146,9 @@ func (s *CheckService) TriageService(ctx context.Context, req ServiceTriageReque
 		Limits:    triageLimits,
 	}
 	if req.Scheme != "" {
-		report.Health = s.triageHTTP(ctx, req, defaultPath(req.HealthPath), timeout)
+		report.Health = s.triageHTTP(ctx, req, host, defaultPath(req.HealthPath), timeout)
 		if req.ReadinessPath != "" {
-			report.Readiness = s.triageHTTP(ctx, req, defaultPath(req.ReadinessPath), timeout)
+			report.Readiness = s.triageHTTP(ctx, req, host, defaultPath(req.ReadinessPath), timeout)
 		}
 	}
 	report.Findings = triageFindings(report)
@@ -253,8 +257,8 @@ func (s *CheckService) triageTCP(ctx context.Context, endpoint string, timeout t
 	return out
 }
 
-func (s *CheckService) triageHTTP(ctx context.Context, req ServiceTriageRequest, path string, timeout time.Duration) TriageHTTP {
-	target := req.Scheme + "://" + hostPort(strings.TrimSpace(req.Host), req.Port) + path
+func (s *CheckService) triageHTTP(ctx context.Context, req ServiceTriageRequest, host, path string, timeout time.Duration) TriageHTTP {
+	target := req.Scheme + "://" + hostPort(host, req.Port) + path
 	out := TriageHTTP{URL: target, ObservedAt: time.Now().UTC()}
 	transport := &http.Transport{
 		Proxy:             http.ProxyFromEnvironment,
