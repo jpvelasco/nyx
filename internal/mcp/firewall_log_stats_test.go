@@ -137,3 +137,18 @@ func TestFirewallLogStatsMetadataContract(t *testing.T) {
 		}
 	})
 }
+
+func TestFirewallLogStatsMetadataRejectsInvalidCounts(t *testing.T) {
+	hermeticCreds(t)
+	controller := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"label":"pass","value":-3}]`))
+	}))
+	defer controller.Close()
+	t.Setenv("NYX_MCP_ALLOW_FIREWALL_DETAILS", "")
+	args := map[string]interface{}{"host": controller.URL, "api_key": "fixture-key", "api_secret": "fixture-secret", "skip_tls_verify": true, "group_by": "action"}
+	text, failed := NewServer().DispatchToolForTest(t.Context(), "opnsense_firewall_log_stats", args)
+	if !failed || !strings.Contains(text, "invalid firewall statistic count") || strings.Contains(text, `"buckets"`) {
+		t.Fatalf("negative count = %q (error=%v)", text, failed)
+	}
+}
