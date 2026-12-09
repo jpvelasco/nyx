@@ -112,6 +112,14 @@ func (s *CheckService) TriageService(ctx context.Context, req ServiceTriageReque
 	if err != nil {
 		return nil, errors.New("host must be an IP address; resolve names first so a DNS failure is not mistaken for a service failure")
 	}
+	if err := validateTriageTarget(addr); err != nil {
+		return nil, err
+	}
+	for _, path := range []string{req.HealthPath, req.ReadinessPath} {
+		if err := validateTriagePath(path); err != nil {
+			return nil, err
+		}
+	}
 	if req.Port < 1 || req.Port > 65535 {
 		return nil, errors.New("port must be between 1 and 65535")
 	}
@@ -141,6 +149,38 @@ func (s *CheckService) TriageService(ctx context.Context, req ServiceTriageReque
 	}
 	report.Findings = triageFindings(report)
 	return report, nil
+}
+
+// metadataIPv6 is a cloud instance-metadata endpoint that is not link-local.
+var metadataIPv6 = netip.MustParseAddr("fd00:ec2::254")
+
+// validateTriageTarget refuses addresses that are never legitimate service
+// endpoints and are classic SSRF targets (link-local, which includes the
+// IPv4 metadata address, plus multicast, unspecified, and the IPv6 metadata
+// address). Loopback and private ranges stay allowed: local services and
+// LAN hosts are exactly what this tool diagnoses.
+func validateTriageTarget(addr netip.Addr) error {
+	if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() || addr.IsUnspecified() || addr == metadataIPv6 {
+		return fmt.Errorf("target %s is a link-local, multicast, unspecified, or metadata address and is not a service endpoint", addr)
+	}
+	return nil
+}
+
+// validateTriagePath accepts only a plain absolute URL path so the request
+// cannot carry a query, fragment, traversal, or injected control bytes.
+func validateTriagePath(path string) error {
+	if path == "" {
+		return nil
+	}
+	if len(path) > 256 || strings.ContainsAny(path, "?#\\") || strings.Contains(path, "..") || strings.Contains(strings.ToLower(path), "%2e") || strings.Contains(strings.ToLower(path), "%2f") {
+		return errors.New("health_path and readiness_path must be a plain path of at most 256 characters without query, fragment, backslash, or traversal")
+	}
+	for _, r := range path {
+		if r < 0x21 || r == 0x7f {
+			return errors.New("health_path and readiness_path must not contain spaces or control characters")
+		}
+	}
+	return nil
 }
 
 func hostPort(host string, port int) string { return net.JoinHostPort(host, strconv.Itoa(port)) }

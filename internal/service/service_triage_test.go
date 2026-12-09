@@ -183,6 +183,17 @@ func TestTriageServiceRejectsUnboundedOrAmbiguousInput(t *testing.T) {
 		"port zero":    {Host: "192.0.2.10"},
 		"port too big": {Host: "192.0.2.10", Port: 70000},
 		"bad scheme":   {Host: "192.0.2.10", Port: 80, Scheme: "ftp"},
+		"metadata v4":  {Host: "169.254.169.254", Port: 80, Scheme: "http"},
+		"metadata v6":  {Host: "fd00:ec2::254", Port: 80, Scheme: "http"},
+		"link-local":   {Host: "fe80::1", Port: 80},
+		"multicast":    {Host: "224.0.0.1", Port: 80},
+		"unspecified":  {Host: "0.0.0.0", Port: 80},
+		"query path":   {Host: "192.0.2.10", Port: 80, Scheme: "http", HealthPath: "/h?x=1"},
+		"fragment":     {Host: "192.0.2.10", Port: 80, Scheme: "http", ReadinessPath: "/r#frag"},
+		"traversal":    {Host: "192.0.2.10", Port: 80, Scheme: "http", HealthPath: "/a/../b"},
+		"encoded dots": {Host: "192.0.2.10", Port: 80, Scheme: "http", HealthPath: "/%2e%2e/x"},
+		"space":        {Host: "192.0.2.10", Port: 80, Scheme: "http", HealthPath: "/a b"},
+		"long path":    {Host: "192.0.2.10", Port: 80, Scheme: "http", HealthPath: "/" + strings.Repeat("a", 300)},
 	} {
 		if _, err := svc.TriageService(context.Background(), req); err == nil {
 			t.Errorf("%s must be rejected", name)

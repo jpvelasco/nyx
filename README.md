@@ -300,7 +300,7 @@ Credentials stay in environment variables (`OMADA_HOST` / `OMADA_CLIENT_ID` / `O
 | `load_spec` | Load and validate a spec file |
 | `get_interfaces` | List network interfaces |
 | `ping_target` | Ping a target |
-| `service_triage` | Triage one explicit service IP and port (CLI: `nyx service-triage --target <ip> --port <port>`): one ICMP echo, one TCP connect, and optional HTTP health/readiness GETs, reported separately (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with route device, gateway, source addresses, proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or touches Docker/firewalls; no host or container-network evidence is collected. |
+| `service_triage` | Triage one explicit service IP and port (CLI: `nyx service-triage --target <ip> --port <port>`): one ICMP echo, one TCP connect, and optional HTTP health/readiness GETs, reported separately (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with route device, gateway, source addresses, proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or touches Docker/firewalls; no host or container-network evidence is collected. Targets must be IP addresses; link-local, multicast, unspecified and metadata addresses and non-plain paths are refused. |
 | `run_doctor` | Check environment health + optional spec validation + probe SSH reachability/auth (read-only) |
 | `provider_list` | List registered providers |
 | `provider_capabilities` | List registered operations and configured connection profiles and sites. `observe: true` verifies controller information access for the selection. The CLI equivalent is `nyx provider capabilities --provider <name> --profile <profile> --observe --json`. |

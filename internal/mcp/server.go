@@ -480,7 +480,7 @@ func (s *Server) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		},
 		{
 			Name:        "service_triage",
-			Description: "Triage ONE explicit service endpoint from this host without guessing ports: one ICMP echo, one TCP connect, and optional HTTP GETs of a health path and a readiness path. Results stay separate (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with vantage (route device, gateway, source addresses), proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or touches Docker or firewalls. Host and container-network evidence is not collected. target must be an IP address. Read-only.",
+			Description: "Triage ONE explicit service endpoint from this host without guessing ports: one ICMP echo, one TCP connect, and optional HTTP GETs of a health path and a readiness path. Results stay separate (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with vantage (route device, gateway, source addresses), proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or touches Docker or firewalls. Host and container-network evidence is not collected. target must be an IP address (link-local, multicast, unspecified and metadata addresses are refused); paths must be plain (no query, fragment or traversal). It does make real network connections from this host, so treat it as active, not passive. Read-only.",
 			InputSchema: inputSchema{
 				Type: "object",
 				Properties: map[string]propSchema{
