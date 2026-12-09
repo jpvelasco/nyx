@@ -597,7 +597,7 @@ func (s *Server) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		},
 		{
 			Name:        "omada_list_switch_ports",
-			Description: "List switch ports with their live VLAN membership: the bound profile plus the resolved native (untagged) network and tagged set. Read-only.",
+			Description: "List switch ports with their live VLAN membership: the bound profile plus the resolved native (untagged) network and tagged set. Each port also carries a runtime block (negotiated link state and speed, reported rates, counters) separate from the configured speed; it comes from a controller-cached sample, so identical values do not prove zero traffic. Read-only.",
 			InputSchema: omadaToolSchemaExtra(map[string]propSchema{
 				"switch_mac": {Type: "string", Description: "Optional switch MAC to filter ports; empty lists every switch in the site"},
 			}, nil),

@@ -119,6 +119,25 @@ func buildOmadaUplinkInfoCmd() *cobra.Command {
 	return cmd
 }
 
+// portRuntimeCells renders the link state and negotiated speed columns; a value
+// the controller did not report is "-", never down or zero.
+func portRuntimeCells(rt *service.OmadaPortRuntime) (link, speed string) {
+	link, speed = "-", "-"
+	if rt == nil || rt.Status != "reported" {
+		return link, speed
+	}
+	if rt.LinkUp != nil {
+		link = "down"
+		if *rt.LinkUp {
+			link = "up"
+		}
+	}
+	if rt.NegotiatedMbps != nil {
+		speed = fmt.Sprintf("%dM", *rt.NegotiatedMbps)
+	}
+	return link, speed
+}
+
 func buildOmadaSwitchPortsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "switch-ports",
@@ -132,7 +151,7 @@ func buildOmadaSwitchPortsCmd() *cobra.Command {
 				if jsonOutput {
 					return printJSON(ports)
 				}
-				fmt.Printf("%-6s %-14s %-8s %-7s %-14s %s\n", "PORT", "SWITCH", "MODE", "NATIVE", "PROFILE", "TAGGED")
+				fmt.Printf("%-6s %-14s %-8s %-7s %-14s %-8s %-8s %s\n", "PORT", "SWITCH", "MODE", "NATIVE", "PROFILE", "LINK", "SPEED", "TAGGED")
 				for _, p := range ports {
 					mode := "access"
 					if p.NetworkMode == 0 {
@@ -142,10 +161,11 @@ func buildOmadaSwitchPortsCmd() *cobra.Command {
 					if p.MembershipSource == "unknown" {
 						native, tagged = "unknown", "unknown"
 					}
-					fmt.Printf("%-6d %-14s %-8s %-7s %-14s %s\n",
-						p.Port, shortMAC(p.SwitchMAC), mode, native, p.ProfileName, tagged)
+					link, speed := portRuntimeCells(p.Runtime)
+					fmt.Printf("%-6d %-14s %-8s %-7s %-14s %-8s %-8s %s\n",
+						p.Port, shortMAC(p.SwitchMAC), mode, native, p.ProfileName, link, speed, tagged)
 				}
-				fmt.Println("Note: overview linkSpeed/duplex are configured settings (0=Auto), not negotiated link state.")
+				fmt.Println("Note: LINK/SPEED are operational values from a controller-cached counters sample ('-' = not reported); overview linkSpeed/duplex are configured settings (0=Auto). Use --json for the full runtime block.")
 				return nil
 			})
 		},

@@ -116,9 +116,18 @@ endpoint on the wrapped 6.2.14 surface.
 
 Consequence for nyx: do not treat `linkSpeed: 0` as link-down or
 unknown. Service types stamp `link_speed_source: "configured"`.
-Negotiated speed is unobservable from the controller; the
-`client-link-topology` node is the fallback signal for the
-managed→unmanaged hop.
+
+Operational state is a separate surface: `GET sites/{siteId}/switches/ports/counters`
+carries a nested `portStatus` (`linkStatus` 0/1, `linkSpeed` code 1 10M, 2 100M,
+3 1000M, 4 10G, `txRate`/`rxRate`) next to the cumulative byte and error
+counters. `omada_list_switch_ports` joins that row to each port as a `runtime`
+block (status, source, `sampled_at`, link state, negotiated Mbps, reported
+rates, counters) beside the configured values. Counters are a controller-cached
+sample: a single read is not live telemetry and identical values do not prove
+zero traffic, so use `path_performance` to compare two reads. Fields the
+controller omits stay omitted; duplex has no runtime field and remains the
+configured setting. The `client-link-topology` node is still the fallback
+signal for the managed→unmanaged hop.
 
 ## TLS quirk (Windows)
 
