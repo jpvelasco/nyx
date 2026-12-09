@@ -22,8 +22,8 @@
     "nyx-audit-cli-linux-arm64": "0.0.0",
     "nyx-audit-cli-darwin-x64": "0.0.0",
     "nyx-audit-cli-darwin-arm64": "0.0.0",
-    "nyx-audit-cli-win32-x64": "0.0.0",
-    "nyx-audit-cli-win32-arm64": "0.0.0"
+    "nyx-audit-cli-windows-x64": "0.0.0",
+    "nyx-audit-cli-windows-arm64": "0.0.0"
   },
   "os": [
     "linux",

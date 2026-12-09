@@ -59,7 +59,7 @@ func TestNpmLauncherShipsPlatformPackagesOnly(t *testing.T) {
 		if p.Name != d.Name() || m.OptionalDeps[d.Name()] == "" {
 			t.Errorf("%s: package name %q must equal its directory and appear in optionalDependencies", d.Name(), p.Name)
 		}
-		if len(p.OS) != 1 || len(p.CPU) != 1 || d.Name() != "nyx-audit-cli-"+p.OS[0]+"-"+p.CPU[0] {
+		if len(p.OS) != 1 || len(p.CPU) != 1 || d.Name() != "nyx-audit-cli-"+packageOS(p.OS[0])+"-"+p.CPU[0] {
 			t.Errorf("%s: os/cpu %v/%v must match the directory name", d.Name(), p.OS, p.CPU)
 		}
 		if !slices.Equal(p.Files, []string{"bin/"}) {
@@ -75,6 +75,15 @@ func TestNpmLauncherShipsPlatformPackagesOnly(t *testing.T) {
 	if !slices.Equal(declared, names) {
 		t.Errorf("optionalDependencies %v do not match npm/packages dirs %v", declared, names)
 	}
+}
+
+// packageOS is the package-name segment for a Node os value; Windows packages
+// say "windows" because npm's spam filter refused a win32-x64 name.
+func packageOS(nodeOS string) string {
+	if nodeOS == "win32" {
+		return "windows"
+	}
+	return nodeOS
 }
 
 var extractionPatterns = regexp.MustCompile(`https\.get|ExtractToDirectory|Expand-Archive|"unzip"|"tar"|spawnSync|execSync`)

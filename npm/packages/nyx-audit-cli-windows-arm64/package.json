@@ -1,5 +1,5 @@
 {
-  "name": "nyx-audit-cli-win32-arm64",
+  "name": "nyx-audit-cli-windows-arm64",
   "version": "0.0.0",
   "description": "Windows arm64 binary for nyx-audit-cli",
   "os": [
