@@ -19,12 +19,25 @@ type OmadaGatewayDHCPUser struct {
 }
 
 // OmadaDHCPServerInfo is the per-network DHCP pool panel (available IPs).
+// A counter the controller did not report is omitted and availability_known
+// is false; a reported zero is emitted as 0, so consumers can tell a measured
+// exhausted pool from missing data and must not infer exhaustion from absence.
 type OmadaDHCPServerInfo struct {
-	NetworkID    string `json:"network_id"`
-	AvailableIPs int    `json:"available_ips"`
-	TotalIPs     int    `json:"total_ips,omitempty"`
+	NetworkID         string           `json:"network_id"`
+	AvailabilityKnown bool             `json:"availability_known"`
+	AvailableIPs      *int             `json:"available_ips,omitempty"`
+	TotalIPs          *int             `json:"total_ips,omitempty"`
+	Start             string           `json:"start,omitempty"`
+	End               string           `json:"end,omitempty"`
+	Ranges            []OmadaDHCPRange `json:"ranges,omitempty"`
+}
+
+// OmadaDHCPRange is one address range of a multi-range pool panel.
+type OmadaDHCPRange struct {
 	Start        string `json:"start,omitempty"`
 	End          string `json:"end,omitempty"`
+	AvailableIPs *int   `json:"available_ips,omitempty"`
+	TotalIPs     *int   `json:"total_ips,omitempty"`
 }
 
 // OmadaDHCPSnoopStatus is the site-wide DHCP snooping switch.
@@ -101,10 +114,14 @@ func (s *OmadaService) GetDHCPServerInfo(ctx context.Context, opts OmadaOptions,
 		if err != nil {
 			return nil, fmt.Errorf("fetching DHCP server info: %w", err)
 		}
-		return &OmadaDHCPServerInfo{
-			NetworkID: networkID, AvailableIPs: info.AvailableIPs, TotalIPs: info.TotalIPs,
-			Start: info.Start, End: info.End,
-		}, nil
+		out := &OmadaDHCPServerInfo{
+			NetworkID: networkID, AvailabilityKnown: info.AvailableIPs != nil,
+			AvailableIPs: info.AvailableIPs, TotalIPs: info.TotalIPs, Start: info.Start, End: info.End,
+		}
+		for _, r := range info.Ranges {
+			out.Ranges = append(out.Ranges, OmadaDHCPRange{Start: r.Start, End: r.End, AvailableIPs: r.AvailableIPs, TotalIPs: r.TotalIPs})
+		}
+		return out, nil
 	})
 }
 
