@@ -70,9 +70,7 @@ func TestOmadaSiteConfigRoundTrip(t *testing.T) {
 	if changes, err := CompareOmadaSiteConfig(after); err != nil || len(changes) != 0 {
 		t.Fatalf("resaved baseline changes = %v, error = %v", changes, err)
 	}
-	if err := os.WriteFile(path, []byte(`{"hash":"invalid","resources":{}}`), 0600); err != nil {
-		t.Fatal(err)
-	}
+	mustWrite(t, path, []byte(`{"hash":"invalid","resources":{}}`))
 	if _, err := CompareOmadaSiteConfig(after); err == nil {
 		t.Fatal("accepted a baseline with the wrong hash")
 	}
@@ -117,9 +115,7 @@ func TestOmadaSiteConfigRejectsInvalidStorage(t *testing.T) {
 		if err := os.Remove(filepath.Dir(path)); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Dir(path), nil, 0600); err != nil {
-			t.Fatal(err)
-		}
+		mustWrite(t, filepath.Dir(path), nil)
 		if err := SaveOmadaSiteConfig(state); err == nil {
 			t.Fatal("saved with a file blocking the baseline directory")
 		}
@@ -136,9 +132,7 @@ func TestOmadaSiteConfigRejectsInvalidStorage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(`{`), 0600); err != nil {
-			t.Fatal(err)
-		}
+		mustWrite(t, path, []byte(`{`))
 		if _, err := CompareOmadaSiteConfig(state); err == nil {
 			t.Fatal("accepted malformed baseline JSON")
 		}

@@ -112,9 +112,7 @@ func TestSave_SameMillisecondCollision(t *testing.T) {
 		t.Fatalf("Dir(): %v", err)
 	}
 	blocked := filepath.Join(dir, "snapshot-20250601-140000.000.json")
-	if err := os.WriteFile(blocked, []byte("occupied"), 0600); err != nil {
-		t.Fatalf("seeding colliding file: %v", err)
-	}
+	mustWrite(t, blocked, []byte("occupied"))
 
 	path, err := Save("test.spec", report)
 	if err != nil {
@@ -154,9 +152,7 @@ func TestSave_FilenameExhaustion(t *testing.T) {
 		if i > 0 {
 			name = fmt.Sprintf("snapshot-20250601-140000.000-%d.json", i)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("occupied"), 0600); err != nil {
-			t.Fatalf("seeding: %v", err)
-		}
+		mustWrite(t, filepath.Join(dir, name), []byte("occupied"))
 	}
 	if _, err := Save("test.spec", report); err == nil {
 		t.Fatal("expected error when every filename attempt is occupied")
@@ -438,8 +434,7 @@ func TestLoadSnapshot_Valid(t *testing.T) {
 
 	data, _ := json.MarshalIndent(snap, "", "  ")
 	path := filepath.Join(tmpDir, "snapshot-test.json")
-	os.WriteFile(path, data, 0600) //nolint:errcheck,gosec
-
+	mustWrite(t, path, data)
 	loaded, err := LoadSnapshot(path)
 	if err != nil {
 		t.Fatalf("LoadSnapshot() returned error: %v", err)
@@ -468,8 +463,7 @@ func TestLoadSnapshot_MissingFile(t *testing.T) {
 func TestLoadSnapshot_InvalidJSON(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "bad.json")
-	os.WriteFile(path, []byte("not json at all"), 0600) //nolint:errcheck,gosec
-
+	mustWrite(t, path, []byte("not json at all"))
 	_, err := LoadSnapshot(path)
 	if err == nil {
 		t.Error("expected error for invalid JSON")
@@ -532,7 +526,7 @@ func TestListSnapshots_ExcludesNonJSON(t *testing.T) {
 
 	// Create a non-JSON file in the snapshots dir
 	nonJSON := filepath.Join(dir, "notes.txt")
-	os.WriteFile(nonJSON, []byte("some notes"), 0600) //nolint:errcheck,gosec
+	mustWrite(t, nonJSON, []byte("some notes"))
 	t.Cleanup(func() { os.Remove(nonJSON) })
 
 	list, err := ListSnapshots()
@@ -566,7 +560,7 @@ func TestRotate_NoRotationNeeded(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		name := fmt.Sprintf("snapshot-rot-test-%02d.json", i)
 		testFiles[i] = filepath.Join(snapDir, name)
-		os.WriteFile(testFiles[i], []byte("{}"), 0600) //nolint:errcheck,gosec
+		mustWrite(t, testFiles[i], []byte("{}"))
 	}
 	t.Cleanup(func() {
 		for _, f := range testFiles {
@@ -609,7 +603,7 @@ func TestRotate_ExceedsLimit(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		name := fmt.Sprintf("snapshot-rot-exceed-%02d.json", i)
 		testFiles[i] = filepath.Join(snapDir, name)
-		os.WriteFile(testFiles[i], []byte("{}"), 0600) //nolint:errcheck,gosec
+		mustWrite(t, testFiles[i], []byte("{}"))
 	}
 	t.Cleanup(func() {
 		for _, f := range testFiles {
@@ -659,7 +653,7 @@ func TestRotate_ExactLimit(t *testing.T) {
 		filepath.Join(snapDir, "snapshot-rot-exact-02.json"),
 	}
 	for _, f := range testFiles {
-		os.WriteFile(f, []byte("{}"), 0600) //nolint:errcheck,gosec
+		mustWrite(t, f, []byte("{}"))
 	}
 	t.Cleanup(func() {
 		for _, f := range testFiles {
@@ -703,7 +697,7 @@ func TestRotate_RemovesOldestFirst(t *testing.T) {
 	for i := 1; i <= 6; i++ {
 		name := fmt.Sprintf("snapshot-aaaa%02d.json", i)
 		testFiles[i-1] = filepath.Join(snapDir, name)
-		os.WriteFile(testFiles[i-1], []byte("{}"), 0600) //nolint:errcheck,gosec
+		mustWrite(t, testFiles[i-1], []byte("{}"))
 	}
 	t.Cleanup(func() {
 		for _, f := range testFiles {
@@ -749,7 +743,7 @@ func TestRotate_WithNonSnapshotFiles(t *testing.T) {
 
 	// Create a non-snapshot file to verify it's not touched
 	nonSnapFile := filepath.Join(snapDir, "rot-test-notes.txt")
-	os.WriteFile(nonSnapFile, []byte("test notes"), 0600) //nolint:errcheck,gosec
+	mustWrite(t, nonSnapFile, []byte("test notes"))
 	t.Cleanup(func() { os.Remove(nonSnapFile) })
 
 	// Count snapshots before creating test files
@@ -761,7 +755,7 @@ func TestRotate_WithNonSnapshotFiles(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		name := fmt.Sprintf("snapshot-bbbb%02d.json", i)
 		testFiles[i] = filepath.Join(snapDir, name)
-		os.WriteFile(testFiles[i], []byte("{}"), 0600) //nolint:errcheck,gosec
+		mustWrite(t, testFiles[i], []byte("{}"))
 	}
 	t.Cleanup(func() {
 		for _, f := range testFiles {
@@ -1895,9 +1889,7 @@ func TestListSnapshots_NumericSuffixSortsNumerically(t *testing.T) {
 		"snapshot-20250601-140000.000-1.json",
 	}
 	for _, n := range names {
-		if err := os.WriteFile(filepath.Join(dir, n), []byte("{}"), 0600); err != nil {
-			t.Fatalf("seeding %s: %v", n, err)
-		}
+		mustWrite(t, filepath.Join(dir, n), []byte("{}"))
 	}
 	list, err := ListSnapshots()
 	if err != nil {
@@ -1939,9 +1931,7 @@ func TestRotate_UsesChronologicalOrderWithCollisions(t *testing.T) {
 		"snapshot-20250602-140000.000.json",   // newest audit
 	}
 	for _, n := range files {
-		if err := os.WriteFile(filepath.Join(dir, n), []byte("{}"), 0600); err != nil {
-			t.Fatalf("seeding %s: %v", n, err)
-		}
+		mustWrite(t, filepath.Join(dir, n), []byte("{}"))
 	}
 
 	// Limit 2 removes exactly one file; it must be the chronologically
