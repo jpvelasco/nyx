@@ -5,9 +5,25 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      codeql:
+      # codeql-action and artifact-actions move in lockstep, so majors are grouped.
+      codeql-action:
         patterns:
-          - "github/codeql-action/*"
+          - "github/codeql-action*"
+        update-types: ["major", "minor", "patch"]
+      artifact-actions:
+        patterns:
+          - "actions/upload-artifact"
+          - "actions/download-artifact"
+        update-types: ["major", "minor", "patch"]
+      # Majors stay ungrouped so an API break is reviewed on its own.
+      actions:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "github/codeql-action*"
+          - "actions/upload-artifact"
+          - "actions/download-artifact"
+        update-types: ["minor", "patch"]
   - package-ecosystem: "gomod"
     directories:
       - "/"
@@ -15,6 +31,13 @@ updates:
     schedule:
       interval: "weekly"
     groups:
+      otel:
+        patterns:
+          - "go.opentelemetry.io/*"
+        update-types: ["minor", "patch"]
       gomod:
         patterns:
           - "*"
+        exclude-patterns:
+          - "go.opentelemetry.io/*"
+        update-types: ["minor", "patch"]
