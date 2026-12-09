@@ -46,7 +46,6 @@ vars in the harness environment, or seed the store once.`,
 		}
 
 		if mcpConfigWrite != "" {
-			//nolint:gosec
 			if err := os.MkdirAll(filepath.Dir(mcpConfigWrite), 0o700); err != nil { // nosemgrep
 				return fmt.Errorf("creating directory for --write: %w", err)
 			}

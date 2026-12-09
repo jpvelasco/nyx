@@ -62,7 +62,6 @@ func Dir() (string, error) {
 		return "", fmt.Errorf("cannot determine home directory: %w", err)
 	}
 	dir := filepath.Join(home, ".nyx", "snapshots")
-	//nolint:gosec
 	if err := os.MkdirAll(dir, 0700); err != nil { // nosemgrep
 		return "", fmt.Errorf("creating snapshot directory: %w", err)
 	}
@@ -136,7 +135,6 @@ func SetBaseline(specPath string, report *models.AuditReport) error {
 		return fmt.Errorf("serializing baseline: %w", err)
 	}
 
-	//nolint:gosec
 	return os.WriteFile(baselPath, data, 0600) // nosemgrep
 }
 

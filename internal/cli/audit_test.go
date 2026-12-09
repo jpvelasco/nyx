@@ -34,7 +34,6 @@ func TestRenderRecommendationsGoesToWriter(t *testing.T) {
 	report.RenderRecommendations(f, recs)
 	f.Close()
 
-	//nolint:gosec
 	content, err := os.ReadFile(tmpFile) // nosemgrep
 	if err != nil {
 		t.Fatal(err)

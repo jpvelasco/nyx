@@ -107,7 +107,6 @@ func (db *SeenDB) save() error {
 	if db.path == "" {
 		return nil
 	}
-	//nolint:gosec
 	if err := os.MkdirAll(filepath.Dir(db.path), 0700); err != nil { // nosemgrep
 		return err
 	}
@@ -115,6 +114,5 @@ func (db *SeenDB) save() error {
 	if err != nil {
 		return err
 	}
-	//nolint:gosec
 	return os.WriteFile(db.path, data, 0600) // nosemgrep
 }

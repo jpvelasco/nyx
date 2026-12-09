@@ -24,7 +24,6 @@ type rotatingWriter struct {
 // newRotatingWriter opens (or creates) the file at path, creating the
 // parent directory when needed.
 func newRotatingWriter(path string, maxSize int64, maxFiles int) (*rotatingWriter, error) {
-	//nolint:gosec
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil { // nosemgrep
 		return nil, fmt.Errorf("creating log directory: %w", err)
 	}

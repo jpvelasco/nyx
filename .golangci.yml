@@ -13,6 +13,31 @@ linters:
     - staticcheck
     - unused
     - misspell
+    - errcheck
+    - nolintlint
+
+  settings:
+    errcheck:
+      exclude-functions:
+        # LazyProc.Call always returns a non-nil error: it is the stale GetLastError
+        # value, meaningful only when the first return value signals failure.
+        - (*golang.org/x/sys/windows.LazyProc).Call
+    nolintlint:
+      # A //nolint directive must suppress a live finding, name its linter and carry a reason.
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+
+  exclusions:
+    # Close/Flush/os.Remove/print* results are best-effort by convention.
+    presets:
+      - std-error-handling
+    rules:
+      # Tests assert on behavior; write errors on fixture servers and cleanups
+      # surface as failed assertions, so errcheck is for production code only.
+      - path: _test\.go
+        linters:
+          - errcheck
 
 formatters:
   enable:
