@@ -34,7 +34,7 @@ func (*OmadaProvider) ObserveNetwork(ctx context.Context, opts providers.ImportO
 	if err != nil {
 		return facts, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 	facts.ControllerSite = site.Name
 	siteID := site.EffectiveID()
 	observeMapDevices(ctx, client, siteID, &facts)

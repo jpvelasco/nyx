@@ -15,7 +15,7 @@ func (*OmadaProvider) ObserveClient(ctx context.Context, opts providers.ImportOp
 	if err != nil {
 		return nil, nil, err
 	}
-	defer client.Logout(ctx)
+	defer client.EndSession(ctx)
 	siteID := site.EffectiveID()
 	var facts []topology.ClientObservation
 	var gaps []string

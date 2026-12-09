@@ -108,7 +108,7 @@ func (s *OmadaService) ControllerFirmware(ctx context.Context, opts OmadaOptions
 	if err := client.Login(ctx, opts.ClientID, opts.ClientSecret); err != nil {
 		return omadabackend.ControllerFirmware{}, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 	return client.CheckControllerFirmware(ctx), nil
 }
 
@@ -118,7 +118,7 @@ func (s *OmadaService) ListNetworks(ctx context.Context, opts OmadaOptions) ([]O
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	nets, err := client.GetNetworks(ctx, site.EffectiveID())
 	if err != nil {
@@ -188,7 +188,7 @@ func (s *OmadaService) newClient(ctx context.Context, opts OmadaOptions) (*omada
 }
 
 // session connects, authenticates, and resolves the target site. The caller
-// owns the returned client and must Logout when done.
+// owns the returned client and must call EndSession when done.
 func (s *OmadaService) session(ctx context.Context, opts OmadaOptions) (*omadabackend.Client, omadabackend.Site, error) {
 	client, err := s.newClient(ctx, opts)
 	if err != nil {
@@ -199,12 +199,12 @@ func (s *OmadaService) session(ctx context.Context, opts OmadaOptions) (*omadaba
 	}
 	sites, err := client.GetSites(ctx)
 	if err != nil {
-		_ = client.Logout(ctx)
+		client.EndSession(ctx)
 		return nil, omadabackend.Site{}, fmt.Errorf("fetching sites: %w", err)
 	}
 	site, err := omadabackend.SelectSite(sites, opts.Site)
 	if err != nil {
-		_ = client.Logout(ctx)
+		client.EndSession(ctx)
 		return nil, omadabackend.Site{}, err
 	}
 	return client, site, nil
@@ -217,6 +217,6 @@ func withSession[T any](s *OmadaService, ctx context.Context, opts OmadaOptions,
 	if err != nil {
 		return zero, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 	return fn(client, site.EffectiveID())
 }

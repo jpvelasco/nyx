@@ -120,7 +120,7 @@ func (o *OmadaProvider) Inventory(ctx context.Context, opts providers.ImportOpti
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	snap, err := client.FetchInventory(ctx, site.EffectiveID())
 	if err != nil {
@@ -150,7 +150,7 @@ func openACLSite(ctx context.Context, opts providers.ImportOptions) (*omadabacke
 		site, err = omadabackend.SelectSite(sites, opts.Site)
 	}
 	if err != nil {
-		_ = client.Logout(ctx) // best-effort cleanup; the site error is what the caller needs
+		client.EndSession(ctx) // best-effort cleanup; the site error is what the caller needs
 		return nil, site, err
 	}
 	return client, site, nil
@@ -162,7 +162,7 @@ func (o *OmadaProvider) ObserveACLs(ctx context.Context, opts providers.ImportOp
 	if err != nil {
 		return observed, err
 	}
-	defer client.Logout(ctx)
+	defer client.EndSession(ctx)
 	for _, scope := range []omadabackend.ACLType{omadabackend.ACLTypeGateway, omadabackend.ACLTypeSwitch} {
 		list, err := client.FetchACLs(ctx, site.EffectiveID(), scope)
 		label := scope.Scope()
@@ -191,7 +191,7 @@ func (o *OmadaProvider) ObserveWLANSchedule(ctx context.Context, opts providers.
 	if err != nil {
 		return observed, err
 	}
-	defer client.Logout(ctx)
+	defer client.EndSession(ctx)
 	planning, err := client.GetRFPlanning(ctx, site.EffectiveID())
 	if err != nil {
 		return observed, fmt.Errorf("reading rf planning: %w", err)
@@ -237,7 +237,7 @@ func (o *OmadaProvider) CheckACL(ctx context.Context, req providers.ACLCheckRequ
 		result.Finish()
 		return result, nil
 	}
-	defer client.Logout(ctx)
+	defer client.EndSession(ctx)
 
 	// The ACL endpoints address the site by its ID, not its display name —
 	// resolve the configured site name first.
@@ -364,7 +364,7 @@ func (o *OmadaProvider) NatCheck(ctx context.Context, req providers.NatCheckRequ
 	if err := client.Login(ctx, opts.ClientID, opts.ClientSecret); err != nil {
 		return natCheckResult(result, "Omada token mint failed: %v", err), nil
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	sites, err := client.GetSites(ctx)
 	if err != nil {
@@ -521,7 +521,7 @@ func (o *OmadaProvider) ApplyACL(ctx context.Context, req providers.ACLApplyRequ
 	if err := client.Login(ctx, opts.ClientID, opts.ClientSecret); err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx) //nolint:errcheck
+	defer client.EndSession(ctx)
 
 	sites, err := client.GetSites(ctx)
 	if err != nil {
@@ -770,7 +770,7 @@ func (o *OmadaProvider) PlanNat(ctx context.Context, req providers.NatApplyReque
 	if err != nil {
 		return nil, err
 	}
-	defer client.Logout(ctx)
+	defer client.EndSession(ctx)
 	plan := &providers.NatPlan{Provider: "omada", DryRun: true, Outcome: "refused", Endpoints: []string{omadaNatReadPath(req.Operation)}, Warnings: []string{NatWriteSurface()}}
 	comparison := newNATComparison(req)
 	plan.Comparison = &comparison
