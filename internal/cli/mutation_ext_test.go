@@ -17,7 +17,7 @@ func TestMutationExtrasRegistered(t *testing.T) {
 	fresh := &cobra.Command{Use: "nyx"}
 	BuildProviderSubcommands(fresh)
 	want := map[string][]string{
-		"omada":    {"plan", "apply-acl", "plan-port", "apply-port-profile", "plan-lan", "apply-lan", "plan-ssid", "apply-ssid", "ssids"},
+		"omada":    {"plan", "apply-acl", "plan-port", "apply-port-profile", "plan-lan", "apply-lan", "plan-ssid", "apply-ssid", "ssids", "client-reservation", "plan-client-reservation", "apply-client-reservation"},
 		"opnsense": {"plan-nat", "apply-nat", "plan-vlan", "apply-vlan", "plan-filter", "apply-filter", "plan-unbound-override", "apply-unbound-override", "list-vlans"},
 	}
 	for vendor, cmds := range want {
@@ -173,6 +173,9 @@ func TestMutationCommandsReachSessionWithoutHost(t *testing.T) {
 		{"plan-ssid", buildOmadaPlanSSIDCmd(), func(c *cobra.Command) { _ = c.Flags().Set("ssid", "guest") }},
 		{"apply-ssid", buildOmadaApplySSIDCmd(), func(c *cobra.Command) { _ = c.Flags().Set("ssid", "guest") }},
 		{"ssids", buildOmadaListSSIDsCmd(), func(*cobra.Command) {}},
+		{"client-reservation", buildOmadaClientReservationCmd(), func(c *cobra.Command) { _ = c.Flags().Set("client-mac", "02:aa:bb:cc:dd:01") }},
+		{"plan-client-reservation", buildOmadaPlanClientReservationCmd(), setReservationFlags},
+		{"apply-client-reservation", buildOmadaApplyClientReservationCmd(), setReservationFlags},
 		{"apply-acl", buildOmadaApplyACLCmd(), func(c *cobra.Command) {
 			_ = c.Flags().Set("from", "trusted")
 			_ = c.Flags().Set("to", "iot")
@@ -225,6 +228,9 @@ func TestMutationCommandsReachServiceWithDummyHost(t *testing.T) {
 		{"plan-ssid", buildOmadaPlanSSIDCmd(), func(c *cobra.Command) { _ = c.Flags().Set("ssid", "guest") }},
 		{"apply-ssid", buildOmadaApplySSIDCmd(), func(c *cobra.Command) { _ = c.Flags().Set("ssid", "guest") }},
 		{"ssids", buildOmadaListSSIDsCmd(), func(*cobra.Command) {}},
+		{"client-reservation", buildOmadaClientReservationCmd(), func(c *cobra.Command) { _ = c.Flags().Set("client-mac", "02:aa:bb:cc:dd:01") }},
+		{"plan-client-reservation", buildOmadaPlanClientReservationCmd(), setReservationFlags},
+		{"apply-client-reservation", buildOmadaApplyClientReservationCmd(), setReservationFlags},
 		{"plan-nat", buildOpnsensePlanNatCmd(), func(c *cobra.Command) { _ = c.Flags().Set("operation", "port_forward") }},
 		{"apply-nat", buildOpnsenseApplyNatCmd(), func(c *cobra.Command) { _ = c.Flags().Set("operation", "port_forward") }},
 		{"plan-vlan", buildOpnsensePlanVLANCmd(), func(c *cobra.Command) {
@@ -295,5 +301,20 @@ func TestVLANAssignmentArguments(t *testing.T) {
 	req := flags.request()
 	if req.Address != "10.0.30.1/24" || req.Kind != "assignment" || req.Tag != 30 || req.Parent != "igb0" || req.Description != "gaming" {
 		t.Fatal("assignment inputs did not reach the request")
+	}
+}
+
+func setReservationFlags(c *cobra.Command) {
+	_ = c.Flags().Set("client-mac", "02:aa:bb:cc:dd:01")
+	_ = c.Flags().Set("network-id", "n2")
+	_ = c.Flags().Set("ip", "10.0.60.20")
+}
+
+func TestClientReservationCommandsRequireSelectors(t *testing.T) {
+	for _, build := range []func() *cobra.Command{buildOmadaClientReservationCmd, buildOmadaPlanClientReservationCmd, buildOmadaApplyClientReservationCmd} {
+		cmd := build()
+		if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "is required") {
+			t.Errorf("%s without flags = %v, want a required-flag error", cmd.Use, err)
+		}
 	}
 }

@@ -37,7 +37,7 @@ var mcpCapabilityTools = map[string]map[string][]string{
 		"info":      {"omada_get_info"},
 		"import":    {"omada_import"},
 		"check":     {"run_audit", "load_spec"},
-		"inventory": {"omada_inventory", "omada_list_gateway_dhcp_users", "omada_get_client_topology", "omada_dhcp_path", "omada_get_dhcp_server_info", "omada_get_dhcp_snoop_status", "omada_list_dhcp_snoops", "omada_list_lan_multicasts", "omada_list_ssids"},
+		"inventory": {"omada_inventory", "omada_list_gateway_dhcp_users", "omada_get_client_topology", "omada_dhcp_path", "omada_get_dhcp_server_info", "omada_get_dhcp_snoop_status", "omada_list_dhcp_snoops", "omada_list_lan_multicasts", "omada_list_ssids", "omada_get_client_reservation"},
 	},
 	"opnsense": {
 		"info": {"opnsense_get_info"},
@@ -179,6 +179,8 @@ var mcpMutationCLI = map[string]string{
 	"omada_apply_lan":                        "apply-lan",
 	"omada_plan_ssid":                        "plan-ssid",
 	"omada_apply_ssid":                       "apply-ssid",
+	"omada_plan_client_reservation":          "plan-client-reservation",
+	"omada_apply_client_reservation":         "apply-client-reservation",
 	"omada_plan_nat":                         "plan-nat",
 	"omada_apply_nat":                        "apply-nat",
 	"opnsense_plan_nat":                      "plan-nat",
