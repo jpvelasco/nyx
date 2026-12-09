@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -282,7 +283,7 @@ func TestOmadaServiceDHCPExtras(t *testing.T) {
 	})
 	opts := OmadaOptions{Host: ts.URL, ClientID: "a", ClientSecret: "b", SkipTLSVerify: true}
 	info, err := NewOmadaService().GetDHCPServerInfo(context.Background(), opts, "n1")
-	if err != nil || info.AvailableIPs != 12 {
+	if err != nil || info.AvailableIPs == nil || *info.AvailableIPs != 12 || !info.AvailabilityKnown {
 		t.Fatalf("info = %+v err=%v", info, err)
 	}
 	if _, err := NewOmadaService().GetDHCPServerInfo(context.Background(), opts, ""); err == nil {
@@ -1288,6 +1289,42 @@ func TestOmadaServiceDHCPSnoopDisabledVersusUnavailable(t *testing.T) {
 			}
 			if err != nil || st == nil || st.Enabled {
 				t.Fatalf("got %+v, %v; want a known disabled state", st, err)
+			}
+		})
+	}
+}
+
+// #419 — the service must not turn missing counters into a measured zero.
+func TestOmadaServiceDHCPServerInfoZeroVersusUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		known      bool
+		wantZero   bool
+	}{
+		{"measured zero", `{"availableIpCount":0,"totalIpCount":50}`, true, true},
+		{"absent counters", `{"ranges":[{}]}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := omadaTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/openapi/authorize/token":
+					writeOmadaEnvelope(w, 0, `{"accessToken":"tok"}`)
+				case "/openapi/v1/abc123/sites":
+					writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}`)
+				case "/openapi/v1/abc123/sites/s1/networks/n1/dhcp-server-info":
+					writeOmadaEnvelope(w, 0, tc.body)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			opts := OmadaOptions{Host: ts.URL, ClientID: "a", ClientSecret: "b", SkipTLSVerify: true}
+			info, err := NewOmadaService().GetDHCPServerInfo(context.Background(), opts, "n1")
+			if err != nil || info.AvailabilityKnown != tc.known || (info.AvailableIPs != nil) != tc.known {
+				t.Fatalf("info = %+v, %v", info, err)
+			}
+			out, _ := json.Marshal(info)
+			if has := strings.Contains(string(out), `"available_ips":0`); has != tc.wantZero {
+				t.Fatalf("json = %s", out)
 			}
 		})
 	}

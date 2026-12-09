@@ -1085,8 +1085,9 @@ func TestDispatchOmadaGetClientTopology(t *testing.T) {
 }
 
 func TestDispatchOmadaDHCPExtras(t *testing.T) {
+	twelve := 12
 	stub := &stubOmadaSvc{
-		dhcpInfo:    &service.OmadaDHCPServerInfo{NetworkID: "n1", AvailableIPs: 12},
+		dhcpInfo:    &service.OmadaDHCPServerInfo{NetworkID: "n1", AvailabilityKnown: true, AvailableIPs: &twelve},
 		snoopStatus: &service.OmadaDHCPSnoopStatus{Enabled: true},
 		snoopRules:  []service.OmadaDHCPSnoopRule{{Name: "trust", Enabled: true}},
 		multicasts:  []service.OmadaLANMulticastRule{{Name: "ssdp", Enabled: true}},
@@ -3625,6 +3626,37 @@ func TestACLOrderRPC(t *testing.T) {
 	} {
 		if text, fail = s.DispatchToolForTest(t.Context(), test.name, test.args); !fail || !strings.Contains(text, test.want) {
 			t.Errorf("%s: %s", test.name, text)
+		}
+	}
+}
+
+// #419 — an unreported counter must stay absent in MCP output, and a
+// measured zero must stay visible.
+func TestDispatchOmadaDHCPServerInfoUnknownVersusZero(t *testing.T) {
+	zero := 0
+	args := map[string]interface{}{"host": "omada.local", "client_id": "cid-1", "client_secret": "pw", "network_id": "n1"}
+	for _, tc := range []struct {
+		name string
+		info *service.OmadaDHCPServerInfo
+		want []string
+		deny []string
+	}{
+		{"unknown", &service.OmadaDHCPServerInfo{NetworkID: "n1"}, []string{`"availability_known": false`}, []string{"available_ips"}},
+		{"measured zero", &service.OmadaDHCPServerInfo{NetworkID: "n1", AvailabilityKnown: true, AvailableIPs: &zero}, []string{`"availability_known": true`, `"available_ips": 0`}, nil},
+	} {
+		text, isErr := serverWithOmadaStub(&stubOmadaSvc{dhcpInfo: tc.info}).DispatchToolForTest(context.Background(), "omada_get_dhcp_server_info", args)
+		if isErr {
+			t.Fatalf("%s: %s", tc.name, text)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: missing %q in %s", tc.name, w, text)
+			}
+		}
+		for _, d := range tc.deny {
+			if strings.Contains(text, d) {
+				t.Errorf("%s: unexpected %q in %s", tc.name, d, text)
+			}
 		}
 	}
 }
