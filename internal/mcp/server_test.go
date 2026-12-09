@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -313,7 +316,7 @@ func TestHandleToolsList_Shape(t *testing.T) {
 			t.Errorf("tool %s: schema type = %q", tl.Name, tl.InputSchema.Type)
 		}
 	}
-	for _, want := range []string{"discover_subnet", "check_routes", "check_vpn", "verify_isolation", "run_audit", "load_spec", "get_interfaces", "ping_target", "run_doctor", "provider_list", "credentials_status", "omada_get_info", "omada_list_networks", "omada_list_acls", "omada_list_clients", "omada_inventory", "omada_import", "omada_plan", "omada_apply_acl", "omada_list_port_forwardings", "omada_list_one_to_one_nat", "omada_get_nat_settings", "omada_nat_facts", "omada_get_uplink_info", "omada_list_switch_ports", "omada_list_lan_profiles", "omada_list_gateway_dhcp_users", "omada_get_client_topology", "omada_dhcp_path", "omada_get_dhcp_server_info", "omada_get_dhcp_snoop_status", "omada_list_dhcp_snoops", "omada_list_lan_multicasts", "omada_list_logs", "omada_plan_port", "omada_apply_port_profile", "omada_plan_lan", "omada_apply_lan", "omada_list_ssids", "omada_plan_ssid", "omada_apply_ssid", "omada_get_client_reservation", "omada_plan_client_reservation", "omada_apply_client_reservation", "opnsense_get_info", "opnsense_firewall_log", "opnsense_firewall_log_stats", "opnsense_list_interfaces", "opnsense_list_firewall_rules", "opnsense_get_firewall_rule", "opnsense_list_clients", "opnsense_list_port_forward_rules", "opnsense_list_one_to_one_rules", "opnsense_list_source_nat_rules", "opnsense_list_aliases", "opnsense_get_nat", "opnsense_plan_nat", "opnsense_apply_nat", "opnsense_list_vlans", "opnsense_plan_vlan", "opnsense_apply_vlan", "opnsense_plan_filter", "opnsense_apply_filter", "opnsense_list_services", "opnsense_list_gateways", "opnsense_list_bridges", "opnsense_list_interface_settings", "opnsense_get_dnsmasq_settings", "opnsense_get_unbound_settings", "opnsense_list_unbound_overrides", "opnsense_get_unbound_status", "opnsense_plan_unbound_override", "opnsense_apply_unbound_override", "opnsense_plan_dhcp", "opnsense_apply_dhcp", "opnsense_get_pf_statistics", "opnsense_list_kernel_routes", "opnsense_get_kea_status", "opnsense_list_router_advertisements", "opnsense_list_kea_subnets", "opnsense_list_kea_reservations", "opnsense_list_wireguard_servers", "opnsense_list_wireguard_clients", "opnsense_get_wireguard_status", "opnsense_inventory", "topology"} {
+	for _, want := range []string{"discover_subnet", "check_routes", "check_vpn", "verify_isolation", "run_audit", "load_spec", "get_interfaces", "ping_target", "run_doctor", "provider_list", "credentials_status", "omada_get_info", "omada_list_networks", "omada_list_acls", "omada_list_clients", "omada_inventory", "omada_import", "omada_plan", "omada_apply_acl", "omada_list_port_forwardings", "omada_list_one_to_one_nat", "omada_get_nat_settings", "omada_nat_facts", "omada_get_uplink_info", "omada_list_switch_ports", "omada_list_lan_profiles", "omada_list_gateway_dhcp_users", "omada_get_client_topology", "omada_dhcp_path", "omada_get_dhcp_server_info", "omada_get_dhcp_snoop_status", "omada_list_dhcp_snoops", "omada_list_lan_multicasts", "omada_list_logs", "omada_plan_port", "omada_apply_port_profile", "omada_plan_lan", "omada_apply_lan", "omada_list_ssids", "omada_plan_ssid", "omada_apply_ssid", "omada_get_client_reservation", "omada_plan_client_reservation", "omada_apply_client_reservation", "service_triage", "opnsense_get_info", "opnsense_firewall_log", "opnsense_firewall_log_stats", "opnsense_list_interfaces", "opnsense_list_firewall_rules", "opnsense_get_firewall_rule", "opnsense_list_clients", "opnsense_list_port_forward_rules", "opnsense_list_one_to_one_rules", "opnsense_list_source_nat_rules", "opnsense_list_aliases", "opnsense_get_nat", "opnsense_plan_nat", "opnsense_apply_nat", "opnsense_list_vlans", "opnsense_plan_vlan", "opnsense_apply_vlan", "opnsense_plan_filter", "opnsense_apply_filter", "opnsense_list_services", "opnsense_list_gateways", "opnsense_list_bridges", "opnsense_list_interface_settings", "opnsense_get_dnsmasq_settings", "opnsense_get_unbound_settings", "opnsense_list_unbound_overrides", "opnsense_get_unbound_status", "opnsense_plan_unbound_override", "opnsense_apply_unbound_override", "opnsense_plan_dhcp", "opnsense_apply_dhcp", "opnsense_get_pf_statistics", "opnsense_list_kernel_routes", "opnsense_get_kea_status", "opnsense_list_router_advertisements", "opnsense_list_kea_subnets", "opnsense_list_kea_reservations", "opnsense_list_wireguard_servers", "opnsense_list_wireguard_clients", "opnsense_get_wireguard_status", "opnsense_inventory", "topology"} {
 		if _, ok := names[want]; !ok {
 			t.Errorf("missing tool %q", want)
 		}
@@ -3747,6 +3750,40 @@ func TestOmadaClientReservationTools(t *testing.T) {
 	} {
 		if text, isErr := serverWithOmadaStub(errStub).DispatchToolForTest(context.Background(), tool, a); !isErr || !strings.Contains(text, "boom") {
 			t.Errorf("%s error path = (%q, %v)", tool, text, isErr)
+		}
+	}
+}
+
+func TestServiceTriageTool(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	t.Cleanup(ts.Close)
+	_, portText, _ := net.SplitHostPort(strings.TrimPrefix(ts.URL, "http://"))
+	port, _ := strconv.Atoi(portText)
+
+	mock := &backends.MockBackend{
+		PingResult:  &system.PingResult{Reachable: true},
+		RouteResult: &system.Route{Device: "eth0", Gateway: "192.0.2.1", Destination: "127.0.0.0/8"},
+	}
+	server := &Server{reader: &bytes.Buffer{}, writer: &bytes.Buffer{}, checkSvc: &service.CheckService{Backend: mock}}
+	text, isErr := server.DispatchToolForTest(context.Background(), "service_triage", map[string]interface{}{
+		"target": "127.0.0.1", "port": float64(port), "scheme": "http", "health_path": "/healthz", "timeout_seconds": float64(2),
+	})
+	if isErr {
+		t.Fatalf("triage failed: %s", text)
+	}
+	for _, want := range []string{`"status": "open"`, `"status_code": 200`, `"status": "reachable"`, `"not_attempted"`, `"observed_at"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("result missing %s:\n%s", want, text)
+		}
+	}
+
+	for name, args := range map[string]map[string]interface{}{
+		"no target": {"port": float64(80)},
+		"no port":   {"target": "127.0.0.1"},
+		"hostname":  {"target": "service.example", "port": float64(80)},
+	} {
+		if text, isErr := server.DispatchToolForTest(context.Background(), "service_triage", args); !isErr || text == "" {
+			t.Errorf("%s must be rejected, got (%q, %v)", name, text, isErr)
 		}
 	}
 }

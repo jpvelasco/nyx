@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"net"
 
 	"github.com/jpvelasco/nyx/internal/backends"
 	"github.com/jpvelasco/nyx/internal/backends/system"
@@ -14,6 +15,9 @@ import (
 // used by both the CLI and MCP server.
 type CheckService struct {
 	Backend backends.Backend
+
+	// triageDial overrides the TCP dialer for service triage; tests only.
+	triageDial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // NewCheckService creates a CheckService with the default backend.
