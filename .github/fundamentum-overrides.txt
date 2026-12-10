@@ -2,6 +2,7 @@
 # Each entry pins the accepted content; any further edit surfaces in audit again.
 # Not pinned on purpose: ci.yml and codeql.yml (Dependabot rewrites their action pins, which would re-warn on every bump).
 
+.github/scripts/pii-gate.go sha256:8001522082af4d215df11e8298a843767d8fc1bbf2ca314c3f38feda66c1da3d # keep exact-value exceptions in the reviewed allowlist and reject inline waivers
 .github/dependabot.yml sha256:3dffc1614ffb02778a43ba0abfbd6976fb70fd643d47ecf393af343858ce013d # grouped updates: codeql-action and artifact-actions move in lockstep, OpenTelemetry grouped for gomod, majors kept ungrouped; gomod also covers /tools
 codecov.yml sha256:5dc671bc56edab800ca694c4d10c11f6740b163a0be5cead34056323ed2af563 # excludes test-support packages (internal/testutil, internal/probe/fake) from the patch gate
 .codacy.yml sha256:36858ef2c8fb0734503888ef8db962a23d0d8a3239d21d84a2fde69084928a74 # enables govet/staticcheck, disables the unused Trivy plugin, excludes the npm JS shim, agent guides and generated tool config
