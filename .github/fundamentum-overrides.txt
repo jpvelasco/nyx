@@ -7,3 +7,4 @@
 codecov.yml sha256:5dc671bc56edab800ca694c4d10c11f6740b163a0be5cead34056323ed2af563 # excludes test-support packages (internal/testutil, internal/probe/fake) from the patch gate
 .codacy.yml sha256:36858ef2c8fb0734503888ef8db962a23d0d8a3239d21d84a2fde69084928a74 # enables govet/staticcheck, disables the unused Trivy plugin, excludes the npm JS shim, agent guides and generated tool config
 .github/PULL_REQUEST_TEMPLATE.md sha256:9939ae1e340405943ca4913c1a59065653c73524c11c8414ddbc2da3bc146567 # checklist requires the full go test run on the final commit and AGENTS.md sync, per repo merge gates
+.github/GITHUB_SETTINGS.md sha256:4ac06751dc7dfe4b7c072396ffbf9dc9f2ffa9c161d9f4406aa8208e5715fe9f # document the nyx Codacy coverage handoff, solo profile, required checks, and reviewed PII helper
