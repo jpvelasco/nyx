@@ -18,6 +18,9 @@ type CheckService struct {
 
 	// triageDial overrides the TCP dialer for service triage; tests only.
 	triageDial func(ctx context.Context, network, addr string) (net.Conn, error)
+
+	// evidenceRun overrides evidence command execution; tests only.
+	evidenceRun func(ctx context.Context, src evidenceSource, argv []string) (string, error)
 }
 
 // NewCheckService creates a CheckService with the default backend.

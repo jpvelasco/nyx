@@ -44,6 +44,12 @@ type ServiceTriageRequest struct {
 	ReadinessPath string // optional second GET path
 	SkipTLSVerify bool
 	Timeout       time.Duration // per read; default 5s, capped at 15s
+
+	// EvidenceSource opts in to read-only host and container-network evidence
+	// from one explicit source: "local" (Linux) or a probe name from SpecFile.
+	// Empty (the default) collects nothing.
+	EvidenceSource string
+	SpecFile       string
 }
 
 // TriageVantage records where the observations were made from.
@@ -100,10 +106,11 @@ type ServiceTriageReport struct {
 	Readiness TriageHTTP      `json:"http_readiness"`
 	Inference TriageInference `json:"inference"`
 	Findings  []string        `json:"findings"`
+	Evidence  *TriageEvidence `json:"evidence,omitempty"`
 	Limits    string          `json:"limits"`
 }
 
-const triageLimits = "One ICMP echo, one TCP connect, and at most two HTTP GETs (bodies unread, redirects not followed) from this host only. No scan, flood, inference request, Docker access, reconnect, or firewall change. Host and container-network evidence is not collected."
+const triageLimits = "One ICMP echo, one TCP connect, and at most two HTTP GETs (bodies unread, redirects not followed) from this host only. No scan, flood, inference request, reconnect, or firewall or Docker change. Host and container-network evidence is collected only when an evidence source is named."
 
 // TriageService composes the existing route and ping checks with one bounded
 // TCP connect and optional HTTP reads against an explicit endpoint.
@@ -134,6 +141,14 @@ func (s *CheckService) TriageService(ctx context.Context, req ServiceTriageReque
 	if timeout == 0 {
 		timeout = defaultTriageTimeout
 	}
+	var evidenceSrc *evidenceSource
+	if req.EvidenceSource != "" {
+		src, err := resolveEvidenceSource(req.EvidenceSource, req.SpecFile)
+		if err != nil {
+			return nil, err
+		}
+		evidenceSrc = &src
+	}
 	host := addr.String()
 	report := &ServiceTriageReport{
 		Target:    net.JoinHostPort(host, strconv.Itoa(req.Port)),
@@ -152,6 +167,9 @@ func (s *CheckService) TriageService(ctx context.Context, req ServiceTriageReque
 		}
 	}
 	report.Findings = triageFindings(report)
+	if evidenceSrc != nil {
+		report.Evidence = s.collectEvidence(ctx, *evidenceSrc, addr, req.Port, timeout)
+	}
 	return report, nil
 }
 
