@@ -3754,6 +3754,22 @@ func TestOmadaClientReservationTools(t *testing.T) {
 	}
 }
 
+// A required argument that the schema does not declare is unusable by any
+// client that builds calls from tools/list (service_triage once declared
+// "host" while requiring "target").
+func TestToolSchemaRequiredArgsAreDeclared(t *testing.T) {
+	server := newTestServer()
+	server.handleInitialize(&jsonRPCRequest{ID: json.RawMessage(`1`)})
+	list := server.handleToolsList(&jsonRPCRequest{ID: json.RawMessage(`2`)}).Result.(toolsListResult)
+	for _, tl := range list.Tools {
+		for _, req := range tl.InputSchema.Required {
+			if _, ok := tl.InputSchema.Properties[req]; !ok {
+				t.Errorf("tool %s requires %q but does not declare it in properties", tl.Name, req)
+			}
+		}
+	}
+}
+
 func TestServiceTriageTool(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	t.Cleanup(ts.Close)
@@ -3778,9 +3794,10 @@ func TestServiceTriageTool(t *testing.T) {
 	}
 
 	for name, args := range map[string]map[string]interface{}{
-		"no target": {"port": float64(80)},
-		"no port":   {"target": "127.0.0.1"},
-		"hostname":  {"target": "service.example", "port": float64(80)},
+		"no target":                 {"port": float64(80)},
+		"no port":                   {"target": "127.0.0.1"},
+		"hostname":                  {"target": "service.example", "port": float64(80)},
+		"probe evidence needs spec": {"target": "127.0.0.1", "port": float64(80), "evidence_source": "lab"},
 	} {
 		if text, isErr := server.DispatchToolForTest(context.Background(), "service_triage", args); !isErr || text == "" {
 			t.Errorf("%s must be rejected, got (%q, %v)", name, text, isErr)

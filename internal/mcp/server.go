@@ -480,17 +480,19 @@ func (s *Server) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		},
 		{
 			Name:        "service_triage",
-			Description: "Triage ONE explicit service endpoint from this host without guessing ports: one ICMP echo, one TCP connect, and optional HTTP GETs of a health path and a readiness path. Results stay separate (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with vantage (route device, gateway, source addresses), proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or touches Docker or firewalls. Host and container-network evidence is not collected. target must be an IP address (link-local, multicast, unspecified and metadata addresses are refused); paths must be plain (no query, fragment or traversal). It does make real network connections from this host, so treat it as active, not passive. Read-only.",
+			Description: "Triage ONE explicit service endpoint from this host without guessing ports: one ICMP echo, one TCP connect, and optional HTTP GETs of a health path and a readiness path. Results stay separate (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with vantage (route device, gateway, source addresses), proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or changes Docker, routes or firewalls. Host and container-network evidence is collected only when evidence_source is set: a fixed read-only command set (ip, ss, nft/iptables list, docker network ls/inspect) runs on that one source, never sudo or container inspection. target must be an IP address (link-local, multicast, unspecified and metadata addresses are refused); paths must be plain (no query, fragment or traversal). It does make real network connections from this host, so treat it as active, not passive. Read-only.",
 			InputSchema: inputSchema{
 				Type: "object",
 				Properties: map[string]propSchema{
-					"host":            {Type: "string", Description: "Service IP address"},
+					"target":          {Type: "string", Description: "Service IP address"},
 					"port":            {Type: "integer", Description: "Service TCP port (1-65535)"},
 					"scheme":          {Type: "string", Description: "Optional http or https; enables the HTTP reads"},
 					"health_path":     {Type: "string", Description: "GET path for the health read (default /)"},
 					"readiness_path":  {Type: "string", Description: "Optional GET path for a separate readiness read"},
 					"skip_tls_verify": {Type: "boolean", Description: "Skip TLS verification for HTTPS reads"},
 					"timeout_seconds": {Type: "integer", Description: "Per-read timeout in seconds (default 5, max 15)"},
+					"evidence_source": {Type: "string", Description: "Opt in to read-only host and container-network evidence from this one source: 'local' (Linux) or a probe name from spec_file. Omit for none"},
+					"spec_file":       {Type: "string", Description: "Spec file declaring the probe named by evidence_source"},
 				},
 				Required: []string{"target", "port"},
 			},

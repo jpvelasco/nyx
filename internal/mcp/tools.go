@@ -332,8 +332,9 @@ func (s *Server) toolServiceTriage(ctx context.Context, args map[string]interfac
 	report, err := s.checkSvc.TriageService(ctx, service.ServiceTriageRequest{
 		Host: target, Port: port, Scheme: argString(args, "scheme"),
 		HealthPath: argString(args, "health_path"), ReadinessPath: argString(args, "readiness_path"),
-		SkipTLSVerify: argBoolDefault(args, "skip_tls_verify", false),
-		Timeout:       time.Duration(argIntDefault(args, "timeout_seconds", 0)) * time.Second,
+		SkipTLSVerify:  argBoolDefault(args, "skip_tls_verify", false),
+		Timeout:        time.Duration(argIntDefault(args, "timeout_seconds", 0)) * time.Second,
+		EvidenceSource: argString(args, "evidence_source"), SpecFile: argString(args, "spec_file"),
 	})
 	if err != nil {
 		return errResult(fmt.Sprintf("service triage failed: %v", err))

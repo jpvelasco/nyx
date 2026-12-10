@@ -58,3 +58,18 @@ func TestServiceTriageCommandRejectsBadInput(t *testing.T) {
 		t.Error("an invalid --timeout must be rejected")
 	}
 }
+
+func TestServiceTriageEvidenceSourceMustBeExplicit(t *testing.T) {
+	saveRestoreGlobals(t)
+	timeout = "30s"
+	for name, spec := range map[string]string{"probe needs a spec": "", "unknown probe": "testdata-missing.yaml"} {
+		specFile = spec
+		cmd := buildServiceTriageCmd()
+		_ = cmd.Flags().Set("target", "192.0.2.10")
+		_ = cmd.Flags().Set("port", "80")
+		_ = cmd.Flags().Set("evidence-source", "lab")
+		if err := cmd.RunE(cmd, nil); err == nil {
+			t.Errorf("%s: an unresolvable evidence source must be refused before any probing", name)
+		}
+	}
+}
