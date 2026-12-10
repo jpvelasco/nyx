@@ -142,7 +142,7 @@ func TestAPAttachmentRequiresConsistentObservations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Logout(ctx)
+	defer func() { _ = c.Logout(ctx) }() // clears local state only
 	const inventory = "/networks/client"
 	const topology = "/client-link-topology"
 	const neighbors = "/lldp-neighbors"

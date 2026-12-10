@@ -744,7 +744,7 @@ func TestRunACLCheck_ProviderNotFound(t *testing.T) {
 func TestRunACLCheck_MissingCredentials(t *testing.T) {
 	providers.Reset()
 	t.Cleanup(func() { providers.Reset() })
-	providers.Register(&aclTestProvider{})
+	mustRegister(t, &aclTestProvider{})
 
 	t.Setenv("OMADA_HOST", "")
 	t.Setenv("OMADA_CLIENT_ID", "")
@@ -783,7 +783,7 @@ func TestRunACLCheck_MissingCredentials(t *testing.T) {
 func TestRunACLCheck_MissingCredentials_OmadaHint(t *testing.T) {
 	providers.Reset()
 	t.Cleanup(func() { providers.Reset() })
-	providers.Register(&aclTestProvider{name: "omada"})
+	mustRegister(t, &aclTestProvider{name: "omada"})
 
 	// Host present, credentials missing: the WM lookup is a silent miss
 	// (off-Windows) and the hint names the entry after the resolved host.
@@ -824,7 +824,7 @@ func TestRunACLCheck_MissingCredentials_OmadaHint(t *testing.T) {
 func TestRunACLCheck_MissingCredentials_NoHintForOtherProviders(t *testing.T) {
 	providers.Reset()
 	t.Cleanup(func() { providers.Reset() })
-	providers.Register(&aclTestProvider{name: "opnsense"})
+	mustRegister(t, &aclTestProvider{name: "opnsense"})
 
 	t.Setenv("OMADA_HOST", "")
 	t.Setenv("OMADA_CLIENT_ID", "")
@@ -938,7 +938,7 @@ func TestRunACLCheck_VaultFallback(t *testing.T) {
 func TestRunACLCheck_VaultEmptyFallbackStillErrors(t *testing.T) {
 	providers.Reset()
 	t.Cleanup(func() { providers.Reset() })
-	providers.Register(&aclTestProvider{})
+	mustRegister(t, &aclTestProvider{})
 
 	t.Setenv("OMADA_HOST", "")
 	t.Setenv("OMADA_CLIENT_ID", "")
@@ -977,7 +977,7 @@ func TestRunACLCheck_VaultEmptyFallbackStillErrors(t *testing.T) {
 func TestRunACLCheck_VaultCorruptFallsThrough(t *testing.T) {
 	providers.Reset()
 	t.Cleanup(func() { providers.Reset() })
-	providers.Register(&aclTestProvider{})
+	mustRegister(t, &aclTestProvider{})
 
 	t.Setenv("OMADA_HOST", "")
 	t.Setenv("OMADA_CLIENT_ID", "")
@@ -1020,7 +1020,7 @@ func TestRunACLCheck_VaultCorruptFallsThrough(t *testing.T) {
 func TestRunACLCheck_DefaultProvider(t *testing.T) {
 	providers.Reset()
 	t.Cleanup(func() { providers.Reset() })
-	providers.Register(&aclTestProvider{})
+	mustRegister(t, &aclTestProvider{})
 
 	t.Setenv("OMADA_HOST", "host")
 	t.Setenv("OMADA_CLIENT_ID", "user")
@@ -1812,7 +1812,7 @@ func TestRunACLCheck_SuccessfulCheck(t *testing.T) {
 
 	// Register a provider that returns a result from CheckACL
 	okProvider := &aclTestProviderWithResult{}
-	providers.Register(okProvider)
+	mustRegister(t, okProvider)
 
 	path := filepath.Join(t.TempDir(), "credentials.json")
 	store, err := credentials.Open(path)
@@ -2846,5 +2846,12 @@ Approximate round trip times in milli-seconds:
 	joined := strings.Join(got.Violations, "; ")
 	if !strings.Contains(joined, "latency") || !strings.Contains(joined, "loss") {
 		t.Errorf("violations should name both exceeded limits, got %v", got.Violations)
+	}
+}
+
+func mustRegister(t *testing.T, a providers.Adapter) {
+	t.Helper()
+	if err := providers.Register(a); err != nil {
+		t.Fatalf("registering test provider: %v", err)
 	}
 }

@@ -171,8 +171,10 @@ func TestServerHangExec(t *testing.T) {
 		t.Fatalf("exec returned before the deadline: %v", err)
 	case <-time.After(500 * time.Millisecond):
 	}
-	sess.Close() // unblock the pending Run
-	<-done
+	_ = sess.Close() // unblock the pending Run; its close error is irrelevant to the deadline under test
+	if err := <-done; err == nil {
+		t.Error("Run on a closed session returned nil, want an error")
+	}
 }
 
 // RejectKeys: a public-key client cannot authenticate.
@@ -208,7 +210,7 @@ func TestServerGarbageConnection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("raw dial: %v", err)
 	}
-	raw.Write([]byte("not ssh\r\n"))
+	_, _ = raw.Write([]byte("not ssh\r\n")) // the server hangs up on garbage, so a write error is expected
 	raw.Close()
 
 	client := dialClient(t, srv, ssh.PublicKeys(keySigner(t)))
