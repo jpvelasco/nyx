@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -19,6 +21,12 @@ const (
 	WorkflowPath  = ".github/workflows/pii-gate.yml"
 	HelperPath    = ".github/scripts/pii-gate.go"
 	CheckName     = "pii-gate"
+
+	// InlineMarker waives the identifier-shaped text on its own line or the
+	// line below it. Every waiver is listed in the run summary.
+	InlineMarker = "pii-gate:ignore"
+	// pathPrefix starts a path-scoped allowlist entry (`path: **/*_test.go`).
+	pathPrefix = "path:"
 )
 
 var shapes = []struct {
@@ -80,6 +88,8 @@ type Match struct {
 	Line         int
 }
 
+// Policy holds reviewed exemptions: exact identifier values, plus path globs
+// stored under the "path:" prefix (a value can never start with it).
 type Policy map[string]bool
 
 func word(b byte) bool {
@@ -111,8 +121,9 @@ func SafePath(path string) string {
 	return strconv.Quote(identifierRE.ReplaceAllString(path, "[redacted]"))
 }
 
-// ParsePolicy accepts only exact complete values; malformed policy fails closed.
-func ParsePolicy(data []byte, path string) (Policy, error) {
+// ParsePolicy accepts exact complete values and `path: <glob>` entries;
+// malformed policy fails closed.
+func ParsePolicy(data []byte, policyPath string) (Policy, error) {
 	policy := Policy{}
 	for n, line := range strings.Split(string(data), "\n") {
 		value, _, _ := strings.Cut(line, "#")
@@ -120,13 +131,83 @@ func ParsePolicy(data []byte, path string) (Policy, error) {
 		if value == "" {
 			continue
 		}
+		if glob, ok := strings.CutPrefix(value, pathPrefix); ok {
+			glob = strings.TrimSpace(glob)
+			if err := validGlob(glob); err != nil {
+				return nil, fmt.Errorf("%s:%d: invalid path exemption: %v", SafePath(policyPath), n+1, err)
+			}
+			policy[pathPrefix+glob] = true
+			continue
+		}
 		matches := recognized([]byte(value))
 		if len(matches) != 1 || matches[0].Value != value {
-			return nil, fmt.Errorf("%s:%d: invalid policy; use one exact identifier per line", SafePath(path), n+1)
+			return nil, fmt.Errorf("%s:%d: invalid policy; use one exact identifier per line or `path: <glob>`", SafePath(policyPath), n+1)
 		}
 		policy[value] = true
 	}
 	return policy, nil
+}
+
+// validGlob rejects patterns that are malformed or exempt the whole tree.
+func validGlob(glob string) error {
+	if glob == "" || strings.HasPrefix(glob, "/") {
+		return fmt.Errorf("give a repo-relative glob such as `**/*_test.go` or `docs/**`")
+	}
+	broad := true
+	for _, seg := range strings.Split(glob, "/") {
+		if _, err := path.Match(seg, ""); err != nil {
+			return fmt.Errorf("malformed glob")
+		}
+		if seg != "**" && seg != "*" {
+			broad = false
+		}
+	}
+	if broad {
+		return fmt.Errorf("that glob exempts the whole tree; scope it to test or doc paths")
+	}
+	return nil
+}
+
+// globMatch matches a repo path against a glob where `**` spans any number of
+// segments and every other segment follows path.Match.
+func globMatch(pattern, name string) bool {
+	return matchSegments(strings.Split(pattern, "/"), strings.Split(name, "/"))
+}
+
+func matchSegments(pattern, name []string) bool {
+	for len(pattern) > 0 {
+		if pattern[0] == "**" {
+			for i := 0; i <= len(name); i++ {
+				if matchSegments(pattern[1:], name[i:]) {
+					return true
+				}
+			}
+			return false
+		}
+		if len(name) == 0 {
+			return false
+		}
+		if ok, err := path.Match(pattern[0], name[0]); err != nil || !ok {
+			return false
+		}
+		pattern, name = pattern[1:], name[1:]
+	}
+	return len(name) == 0
+}
+
+// pathRule returns the first (sorted) path exemption covering name, or "".
+func (p Policy) pathRule(name string) string {
+	var rules []string
+	for key := range p {
+		if glob, ok := strings.CutPrefix(key, pathPrefix); ok && globMatch(glob, name) {
+			rules = append(rules, glob)
+		}
+	}
+	sort.Strings(rules)
+	if len(rules) == 0 {
+		return ""
+	}
+	return rules[0]
 }
 
 // Scan reads all bytes, including binary contents and arbitrarily long lines.
@@ -138,7 +219,7 @@ func Scan(r io.Reader, policy Policy) ([]Match, error) {
 	return ScanBytes(data, policy), nil
 }
 
-// ScanBytes applies the same policy to an already-read Git blob.
+// ScanBytes applies the exact-value policy to an already-read Git blob.
 func ScanBytes(data []byte, policy Policy) []Match {
 	var matches []Match
 	for _, match := range recognized(data) {
@@ -147,6 +228,116 @@ func ScanBytes(data []byte, policy Policy) []Match {
 		}
 	}
 	return matches
+}
+
+// Report is one file's verdict: Matches fail the gate; Waived were exempted
+// by a reviewed path glob (PathRule) or an inline marker and are summarized.
+type Report struct {
+	Matches, Waived []Match
+	PathRule        string
+}
+
+// ScanFile scans one tracked file with the full policy: exact values, path
+// globs, and inline markers.
+func ScanFile(name string, data []byte, policy Policy) Report {
+	matches := ScanBytes(data, policy)
+	if len(matches) == 0 {
+		return Report{}
+	}
+	if rule := policy.pathRule(name); rule != "" {
+		return Report{Waived: matches, PathRule: rule}
+	}
+	if !bytes.Contains(data, []byte(InlineMarker)) {
+		return Report{Matches: matches}
+	}
+	lines := strings.Split(string(data), "\n")
+	marked := func(i int) bool { return i >= 0 && i < len(lines) && strings.Contains(lines[i], InlineMarker) }
+	var report Report
+	for _, match := range matches {
+		if marked(match.Line-1) || marked(match.Line-2) {
+			report.Waived = append(report.Waived, match)
+		} else {
+			report.Matches = append(report.Matches, match)
+		}
+	}
+	return report
+}
+
+// tally scans files against one policy, printing findings as it goes and the
+// waiver summary at the end, so every front end (CI helper, local scan)
+// reports identically.
+type tally struct {
+	policy  Policy
+	out     io.Writer
+	count   int
+	waivers waivers
+}
+
+func newTally(policy Policy, out io.Writer) *tally {
+	return &tally{policy: policy, out: out}
+}
+
+func (t *tally) file(name string, body []byte) {
+	report := ScanFile(name, body, t.policy)
+	t.count += len(report.Matches)
+	WriteMatches(t.out, name, report.Matches)
+	t.waivers.add(name, report)
+}
+
+// finish writes the waiver summary and returns the number of findings.
+func (t *tally) finish() int {
+	t.waivers.write(t.out)
+	return t.count
+}
+
+// ScanFiles scans the named files through read and returns the finding
+// count. It is the local entry point: same policy, exemptions, and output as
+// the CI helper. A file that cannot be read is an error, never a pass.
+func ScanFiles(names []string, read func(string) ([]byte, error), policy Policy, out io.Writer) (int, error) {
+	t := newTally(policy, out)
+	for _, name := range names {
+		body, err := read(name)
+		if err != nil {
+			return 0, fmt.Errorf("cannot read %s", SafePath(name))
+		}
+		t.file(name, body)
+	}
+	return t.finish(), nil
+}
+
+// waivers collects what reviewed exemptions let through, so the run log shows
+// reviewers exactly what was waved past the gate.
+type waivers struct {
+	byRule map[string]int
+	inline []string
+}
+
+func (w *waivers) add(file string, report Report) {
+	if report.PathRule != "" {
+		if w.byRule == nil {
+			w.byRule = map[string]int{}
+		}
+		w.byRule[report.PathRule]++
+	}
+	if report.PathRule == "" {
+		for _, match := range report.Waived {
+			w.inline = append(w.inline, fmt.Sprintf("%s:%d: %s", SafePath(file), match.Line, match.Shape))
+		}
+	}
+}
+
+func (w *waivers) write(out io.Writer) {
+	rules := make([]string, 0, len(w.byRule))
+	for rule := range w.byRule {
+		rules = append(rules, rule)
+	}
+	sort.Strings(rules)
+	for _, rule := range rules {
+		_, _ = fmt.Fprintf(out, "pii-gate: path exemption %s waved %d file(s)\n", strconv.Quote(rule), w.byRule[rule])
+	}
+	for _, line := range w.inline {
+		_, _ = fmt.Fprintf(out, "pii-gate: waived by %s: %s\n", InlineMarker, line)
+	}
 }
 
 func WriteMatches(out io.Writer, path string, matches []Match) {
@@ -250,18 +441,16 @@ func Run(manifest io.Reader, batch io.ReadSeeker, out io.Writer) int {
 		_, _ = fmt.Fprintln(out, "cannot rewind tracked blobs")
 		return 2
 	}
-	count := 0
-	err = walkBatch(batch, entries, func(path string, body []byte) error {
-		matches := ScanBytes(body, policy)
-		count += len(matches)
-		WriteMatches(out, path, matches)
+	t := newTally(policy, out)
+	err = walkBatch(batch, entries, func(file string, body []byte) error {
+		t.file(file, body)
 		return nil
 	})
 	if err != nil {
 		_, _ = fmt.Fprintln(out, err)
 		return 2
 	}
-	if count > 0 {
+	if t.finish() > 0 {
 		return 1
 	}
 	_, _ = fmt.Fprintln(out, "pii-gate: tracked tree clean")
