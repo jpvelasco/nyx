@@ -24,6 +24,11 @@ operator review; it cannot prove a human reviewed it. The allowlist remains
 operator-owned, and explicit `--require-checks` overrides the defaults.
 Do not add a required context before these assets are live.
 
+nyx requires the GitHub Actions `pii-gate` check. The helper accepts exact
+exceptions in `.github/pii-allowlist.txt`. Its reviewed SHA-256 is recorded in
+`.github/fundamentum-overrides.txt`. Fundamentum 0.10.0 compares both gate
+assets with its templates when reporting rollout readiness.
+
 ## Apply via `gh api` (replace `OWNER/REPO`)
 
 Prefer `fundamentum apply OWNER/REPO --dry-run`, then apply the reviewed plan.
@@ -149,7 +154,7 @@ EOF
 > **Note on required status checks:** the `required_status_checks` array above
 > is intentionally empty — GitHub only recognises job names after they've run
 > once. After the first CI run, update the ruleset via:
-> `PATCH /repos/OWNER/REPO/rulesets/{ruleset_id}`
+> `PUT /repos/OWNER/REPO/rulesets/{ruleset_id}`
 
 ---
 
@@ -221,7 +226,7 @@ repository toggles (solo profile, 0 required approvals).
 - Require branch up to date (strict): yes
 - Required checks: Lint, Lint (Windows), gosec, Vulnerability scan, Trivy,
   Build (ubuntu-latest), Build (windows-latest), Test (ubuntu-latest),
-  Test (windows-latest), Test (macos-latest)
+  Test (windows-latest), Test (macos-latest), and `pii-gate` (pinned to GitHub Actions)
 - Dismiss stale reviews on push: no (solo profile)
 - Require review from code owners: no (solo profile)
 - Block force pushes: yes
@@ -253,13 +258,13 @@ unavailable third party cannot deadlock merges:
 | **Codacy Static Code Analysis** | Third-party; lag or missed webhooks can hard-block merges. Gated by the repo merge process (0 new issues) rather than by the ruleset. |
 | **`codecov/patch`** | Posted by the Codecov GitHub App after CI uploads coverage. Enforced by the `codecov.yml` patch target; App lag or outage must not deadlock merges. |
 | Build (macos-latest) | Compile check only; the macOS Test leg is required. |
-| pii-gate | Runs on every PR and passes, but is not yet in the ruleset's required checks (see Cloud-ID gate enrollment above). |
+| CodeQL | The advanced workflow analyzes Go and GitHub Actions. Its results appear in code scanning and on the PR. |
 
 ---
 
 ## Codecov standard (template reference)
 
-Sister repos should match this pattern (see `.github/workflows/ci.yml` Test job):
+The nyx Test job supplies per-OS coverage and Linux test results. The template also recommends explicit commit, branch, and PR inputs in item 3.
 
 1. **Auth:** **OIDC** only (`permissions.id-token: write` + `use_oidc: true`); no `CODECOV_TOKEN` secret. Skip the upload steps on fork PRs (OIDC tokens are not issued to forked-repo runs). If a token is ever needed instead, drop `use_oidc` — `codecov-action` documents that `use_oidc: true` **ignores** any token. Do not enable both at once.
 
@@ -272,7 +277,7 @@ Sister repos should match this pattern (see `.github/workflows/ci.yml` Test job)
 3. **Identity (required):** always set
    - `override_commit: ${{ github.event.pull_request.head.sha || github.sha }}`
    - `override_branch: ${{ github.head_ref || github.ref_name }}`
-   - `override_pr: ${{ github.event.pull_request.number }}`  
+   - `override_pr: ${{ github.event.pull_request.number }}`
    Without these, **push-to-main** uploads often omit SHA/branch (empty `CC_SHA` / `CC_BRANCH` in logs) and Codecov never stores a usable **base** report → PRs show "Missing base commit" / "Coverage data is unknown".
 
 4. **Checkout:** `fetch-depth: 0` on the Test job so git history/path mapping is complete.
