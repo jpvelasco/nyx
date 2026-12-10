@@ -48,7 +48,9 @@ func httpPost(t *testing.T, ts *httptest.Server, path, token, sessionID, body st
 	}
 	defer resp.Body.Close()
 	var buf bytes.Buffer
-	buf.ReadFrom(resp.Body)
+	if _, err := buf.ReadFrom(resp.Body); err != nil {
+		t.Fatalf("reading response body: %v", err)
+	}
 	return resp, buf.String()
 }
 

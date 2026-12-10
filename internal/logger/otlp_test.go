@@ -112,7 +112,7 @@ func TestOTLPTelemetryExportsAllThreeSignals(t *testing.T) {
 		paths = append(paths, r.URL.Path)
 		sinkAuth[r.Header.Get("authorization")] = true
 		mu.Unlock()
-		io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body) // drain; the request body size is not under test
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
@@ -124,7 +124,7 @@ func TestOTLPTelemetryExportsAllThreeSignals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newOTLPTelemetry: %v", err)
 	}
-	defer tel.Shutdown(context.Background())
+	defer func() { _ = tel.Shutdown(context.Background()) }() // best-effort flush; the export result is asserted separately
 
 	// One log record through the OTLP log exporter.
 	var rec sdklog.Record
@@ -190,7 +190,7 @@ func TestInitTelemetryDisabledKeepsDefaults(t *testing.T) {
 // TestTelemetryShutdownIdempotent asserts a second Shutdown is a no-op.
 func TestTelemetryShutdownIdempotent(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body) // drain; the request body size is not under test
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
@@ -283,7 +283,7 @@ func TestInitTelemetryEnabled(t *testing.T) {
 		mu.Lock()
 		paths = append(paths, r.URL.Path)
 		mu.Unlock()
-		io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body) // drain; the request body size is not under test
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
@@ -364,7 +364,7 @@ func TestShutdownOrderDrainsLogProvidersBeforeTelemetry(t *testing.T) {
 			sawLogs = true
 		}
 		mu.Unlock()
-		io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body) // drain; the request body size is not under test
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()

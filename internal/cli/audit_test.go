@@ -51,10 +51,12 @@ func TestRecommendationsNotInJSONOutput(t *testing.T) {
 			Description: "desc", Remediation: "fix"},
 	}
 
-	report.RenderJSON(&buf, &models.AuditReport{
+	if err := report.RenderJSON(&buf, &models.AuditReport{
 		Audit:  "test",
 		Status: models.StatusPass,
-	})
+	}); err != nil {
+		t.Fatalf("RenderJSON: %v", err)
+	}
 
 	var result map[string]interface{}
 	if err := json.Unmarshal([]byte(buf.String()), &result); err != nil {

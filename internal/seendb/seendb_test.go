@@ -107,7 +107,9 @@ func TestIsVirtualAcked(t *testing.T) {
 		t.Error("expected new database to not have any acks")
 	}
 
-	db.AckVirtual("192.168.1.0/24")
+	if err := db.AckVirtual("192.168.1.0/24"); err != nil {
+		t.Fatalf("AckVirtual: %v", err)
+	}
 
 	if !db.IsVirtualAcked("192.168.1.0/24") {
 		t.Error("expected 192.168.1.0/24 to be acked after Ack")
@@ -127,7 +129,9 @@ func TestConcurrentAck(t *testing.T) {
 		go func(index int) {
 			defer wg.Done()
 			cidr := fmt.Sprintf("192.168.%d.0/24", index%capacity)
-			db.AckVirtual(cidr)
+			if err := db.AckVirtual(cidr); err != nil {
+				t.Errorf("AckVirtual(%s): %v", cidr, err)
+			}
 		}(i)
 	}
 

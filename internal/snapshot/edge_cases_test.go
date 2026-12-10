@@ -125,7 +125,11 @@ func TestLoadBaseline_ReadError(t *testing.T) {
 	if err := os.Chmod(bp, 0000); err != nil {
 		t.Skipf("could not chmod baseline: %v", err)
 	}
-	t.Cleanup(func() { os.Chmod(bp, 0600) })
+	t.Cleanup(func() {
+		if err := os.Chmod(bp, 0600); err != nil {
+			t.Errorf("restoring baseline permissions: %v", err)
+		}
+	})
 
 	_, err = LoadBaseline()
 	if err == nil {
@@ -199,7 +203,11 @@ func TestLoadSnapshot_ReadError(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}"), 0000); err != nil {
 		t.Fatalf("could not create file: %v", err)
 	}
-	t.Cleanup(func() { os.Chmod(path, 0600) })
+	t.Cleanup(func() {
+		if err := os.Chmod(path, 0600); err != nil {
+			t.Errorf("restoring permissions: %v", err)
+		}
+	})
 
 	_, err := LoadSnapshot(path)
 	if err == nil {
