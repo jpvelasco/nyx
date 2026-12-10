@@ -13,6 +13,7 @@ jobs:
   release:
     name: Build & Publish Release
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # contents:write for GoReleaser pushing release assets; id-token:write for
     # npm trusted publishing (OIDC, SLSA provenance).
     permissions:
