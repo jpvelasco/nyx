@@ -98,7 +98,7 @@ func (s *CheckService) runEvidenceCommand(ctx context.Context, src evidenceSourc
 	var err error
 	if src.local {
 		// #nosec G204 — argv comes from the fixed allowlist in collectEvidence, never from user input
-		raw, runErr := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput()
+		raw, runErr := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput() // nosemgrep — argv is built only from the fixed allowlist in collectEvidence
 		out, err = string(raw), runErr
 	} else {
 		out, err = probe.Run(ctx, src.probe, argv, false)
