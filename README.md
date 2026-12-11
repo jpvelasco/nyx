@@ -25,7 +25,7 @@ npm install -g nyx-audit-cli
 # The binary ships as a per-platform optional dependency (nyx-audit-cli-<os>-<arch>);
 # no install script runs, so npm's allow-scripts policy cannot block it.
 
-# Or build from source (requires the Go version in go.mod, currently 1.26.8)
+# Or build from source with the Go version declared in go.mod
 git clone https://github.com/jpvelasco/nyx.git && cd nyx && make build
 
 # Discover hosts on a subnet (sudo recommended for complete nmap ping sweeps)
@@ -60,7 +60,7 @@ For the full story of what this feels like on a real multi-VLAN homelab (includi
 
 ## Prerequisites
 
-- **Go 1.26.8** — to build from source (`go.mod` is authoritative if this drifts)
+- **Go** — source builds require the minimum version declared in [go.mod](go.mod).
 - **nmap** — required for `discover` and `subnet_discovery` assertions
 
   nyx does not bundle nmap. Install it for your platform:
