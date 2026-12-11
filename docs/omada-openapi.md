@@ -180,6 +180,31 @@ the enforcing gateway for runtime entries, reasons, and expiry.
 administrative block for one client. For runtime attack-defense blocks, use the
 gateway's own administrative tools.
 
+## Per-client DHCP reservations
+
+`nyx omada client-reservation --client-mac <mac>` (MCP `omada_get_client_reservation`)
+reads the client's `ipSetting` block (`useFixedAddr`, `netId`, `ip`, `serverType`,
+`serverMac`) from the client detail record, `GET /sites/{siteId}/clients/{clientMac}`.
+`fixed_address_known: false` means the controller omitted the block, which is
+not the same as "not fixed". The output carries a `state_token` digest of the
+setting.
+
+`plan-client-reservation` validates a requested address without writing:
+exactly one matching network, Omada-served DHCP, a host address inside the
+network subnet (not the network, broadcast or gateway address), and no other
+connected client currently holding it. Other clients' reservations and
+controller reserved-address rules are reported `unverified`: the verified read
+path cannot enumerate them.
+
+`apply-client-reservation` is dry-run by default and returns `unchanged`
+without any write when the reservation already exists. A real change needs
+`--expected-state` (the `state_token` from a read or plan) and is then refused
+as unverified: the per-client fixed-address write endpoint has not been
+verified on a live controller, so nothing is written, and the same holds for
+reconnects, lease release, pool changes and host configuration. A DHCP
+reservation does not configure a static address on the host and does not stop a
+manually assigned address (for example on a container) from conflicting.
+
 ## Log export
 
 `nyx omada logs export` downloads the controller's log archive for one site

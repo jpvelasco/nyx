@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"github.com/jpvelasco/nyx/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,44 +32,44 @@ func omadaExtFakeController(t *testing.T, uplinkEmpty, switchEmpty, profilesEmpt
 		{"id":"P4","name":"uplink-trunk","nativeNetworkId":"n1","tagNetworkIds":["n2","n3"],"untagNetworkIds":["n1"]}]}`
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if allEndpointError && r.URL.Path != "/api/info" && r.URL.Path != "/openapi/authorize/token" && r.URL.Path != "/openapi/v1/abc123/sites" {
-			w.Write([]byte(`{"errorCode":-1005,"msg":"no permission","result":null}`))
+			testutil.WriteBody(w, `{"errorCode":-1005,"msg":"no permission","result":null}`)
 			return
 		}
 		switch r.URL.Path {
 		case "/openapi/v1/abc123/sites/s1/acls/eap-acls":
-			w.Write([]byte(`{"errorCode":0,"result":{"totalRows":1,"data":[{"id":"rule-a","index":1}]}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":{"totalRows":1,"data":[{"id":"rule-a","index":1}]}}`)
 		case "/api/info":
-			w.Write([]byte(`{"errorCode":0,"msg":"","result":{"controllerVer":"6.4.5.1","apiVer":"2.0","omadacId":"abc123","configured":true,"omadacCategory":"advanced"}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":{"controllerVer":"6.4.5.1","apiVer":"2.0","omadacId":"abc123","configured":true,"omadacCategory":"advanced"}}`)
 		case "/openapi/authorize/token":
-			w.Write([]byte(`{"errorCode":0,"msg":"","result":{"accessToken":"tok"}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":{"accessToken":"tok"}}`)
 		case "/openapi/v1/abc123/sites":
-			w.Write([]byte(`{"errorCode":0,"msg":"","result":{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}}`)
 		case "/openapi/v1/abc123/sites/s1/devices/uplink-info":
 			if uplinkEmpty {
-				w.Write([]byte(`{"errorCode":0,"msg":"","result":[]}`))
+				testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":[]}`)
 			} else {
-				w.Write([]byte(`{"errorCode":0,"msg":"","result":[{"mac":"aa:bb:cc:dd:ee:01","uplinkDeviceMac":"bb:11:22:33:44:55","uplinkDeviceName":"SW-CORE","uplinkDevicePort":"8","linkSpeed":3,"duplex":2}]}`))
+				testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":[{"mac":"aa:bb:cc:dd:ee:01","uplinkDeviceMac":"bb:11:22:33:44:55","uplinkDeviceName":"SW-CORE","uplinkDevicePort":"8","linkSpeed":3,"duplex":2}]}`)
 			}
 		case "/openapi/v1/abc123/sites/s1/switches/ports/overview":
 			if switchEmpty {
-				w.Write([]byte(`{"errorCode":0,"msg":"","result":{"totalRows":0,"data":[]}}`))
+				testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":{"totalRows":0,"data":[]}}`)
 			} else {
-				w.Write([]byte(`{"errorCode":0,"msg":"","result":` + portsPopulated + `}`))
+				testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":`+portsPopulated+`}`)
 			}
 		case "/openapi/v1/abc123/sites/s1/lan-profiles":
 			if profilesEmpty {
-				w.Write([]byte(`{"errorCode":0,"msg":"","result":{"totalRows":0,"data":[]}}`))
+				testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":{"totalRows":0,"data":[]}}`)
 			} else {
-				w.Write([]byte(`{"errorCode":0,"msg":"","result":` + profilesPopulated + `}`))
+				testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":`+profilesPopulated+`}`)
 			}
 		case "/openapi/v1/abc123/sites/s1/networks/devices":
-			w.Write([]byte(`{"errorCode":0,"result":[{"type":"ap","name":"AP-01","mac":"AA-BB-CC-DD-EE-01"}]}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":[{"type":"ap","name":"AP-01","mac":"AA-BB-CC-DD-EE-01"}]}`)
 		case "/openapi/v1/abc123/sites/s1/aps/aa-bb-cc-dd-ee-01/radios":
-			w.Write([]byte(`{"errorCode":0,"result":{"wp2g":{"actualChannel":"11  / 2462MHz"}}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":{"wp2g":{"actualChannel":"11  / 2462MHz"}}}`)
 		case "/openapi/v1/abc123/sites/s1/aps/aa-bb-cc-dd-ee-01/available-channel":
-			w.Write([]byte(`{"errorCode":0,"result":{"wp2g":[1,6,11]}}`))
+			testutil.WriteBody(w, `{"errorCode":0,"result":{"wp2g":[1,6,11]}}`)
 		case "/openapi/v1/abc123/sites/s1/lan-networks":
-			w.Write([]byte(`{"errorCode":0,"msg":"","result":` + nets + `}`))
+			testutil.WriteBody(w, `{"errorCode":0,"msg":"","result":`+nets+`}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -539,18 +540,18 @@ func TestOmadaControllerFirmwareCmd(t *testing.T) {
 				switch r.URL.Path {
 				case "/api/info":
 					if tc.invalid {
-						w.Write([]byte(`{"errorCode":-1}`))
+						testutil.WriteBody(w, `{"errorCode":-1}`)
 						return
 					}
-					w.Write([]byte(`{"errorCode":0,"result":{"controllerVer":"6.4.5.1","omadacId":"abc123"}}`))
+					testutil.WriteBody(w, `{"errorCode":0,"result":{"controllerVer":"6.4.5.1","omadacId":"abc123"}}`)
 				case "/openapi/authorize/token":
 					if tc.tokenFail {
-						w.Write([]byte(`{"errorCode":-1}`))
+						testutil.WriteBody(w, `{"errorCode":-1}`)
 						return
 					}
-					w.Write([]byte(`{"errorCode":0,"result":{"accessToken":"tok"}}`))
+					testutil.WriteBody(w, `{"errorCode":0,"result":{"accessToken":"tok"}}`)
 				case "/openapi/v1/abc123/system/setting/hardware/check-firmware":
-					w.Write([]byte(`{"errorCode":0,"result":{"update":false,"currentVersion":"3.4.25","latestVersion":"3.4.25"}}`))
+					testutil.WriteBody(w, `{"errorCode":0,"result":{"update":false,"currentVersion":"3.4.25","latestVersion":"3.4.25"}}`)
 				default:
 					http.NotFound(w, r)
 				}

@@ -590,7 +590,7 @@ func TestResolve_TruncatedResponse_TCPFallback(t *testing.T) {
 				return
 			}
 			resp := dnsMessageWithTC(buf[:n])
-			udpConn.WriteToUDP(resp, raddr) // #nosec G104 — best-effort test server
+			_, _ = udpConn.WriteToUDP(resp, raddr) // #nosec G104 — best-effort test server
 		}
 	}()
 
@@ -609,7 +609,7 @@ func TestResolve_TruncatedResponse_TCPFallback(t *testing.T) {
 				if err != nil {
 					return
 				}
-				c.Write(dnsAnswer(buf[:n])) // #nosec G104 — best-effort test server
+				_, _ = c.Write(dnsAnswer(buf[:n])) // #nosec G104 — best-effort test server
 			}(conn)
 		}
 	}()

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
+	"github.com/jpvelasco/nyx/internal/testutil"
 	"net/http"
 	"strings"
 	"sync"
@@ -30,7 +30,7 @@ func TestExportLogs(t *testing.T) {
 		headers = r.Header.Clone()
 		w.Header().Set("Content-Type", "application/zip;charset=utf-8")
 		w.Header().Set("Content-Disposition", "attachment; filename=LogList_1763532000000.zip")
-		io.WriteString(w, "PK\x03\x04")
+		testutil.WriteBody(w, "PK\x03\x04")
 	})
 	got, err := c.ExportLogs(context.Background(), []string{"s1"}, LogExportCSV)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestExportLogsReauth(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/zip")
 			w.Header().Set("Content-Disposition", `attachment; filename="LogList_2.zip"`)
-			io.WriteString(w, "PK")
+			testutil.WriteBody(w, "PK")
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}
@@ -201,7 +201,7 @@ func TestExportLogsRetriesTransient(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", "attachment; filename=LogList_3.zip")
-		io.WriteString(w, "PK")
+		testutil.WriteBody(w, "PK")
 	})
 	got, err := c.ExportLogs(context.Background(), []string{"s1"}, LogExportXLSX)
 	if err != nil {

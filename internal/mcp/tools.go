@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jpvelasco/nyx/internal/audit"
 	"github.com/jpvelasco/nyx/internal/backends/nmap"
@@ -36,6 +37,7 @@ var toolHandlers = map[string]toolHandler{
 	"load_spec":                        (*Server).toolLoadSpec,
 	"get_interfaces":                   (*Server).toolGetInterfaces,
 	"ping_target":                      (*Server).toolPingTarget,
+	"service_triage":                   (*Server).toolServiceTriage,
 	"run_doctor":                       (*Server).toolRunDoctor,
 	"provider_list":                    (*Server).toolProviderList,
 	"credentials_status":               (*Server).toolCredentialsStatus,
@@ -58,6 +60,9 @@ var toolHandlers = map[string]toolHandler{
 	"omada_dhcp_path":                  (*Server).toolOmadaDHCPPath,
 	"omada_get_dhcp_server_info":       (*Server).toolOmadaGetDHCPServerInfo,
 	"omada_get_dhcp_snoop_status":      (*Server).toolOmadaGetDHCPSnoopStatus,
+	"omada_get_client_reservation":     (*Server).toolOmadaGetClientReservation,
+	"omada_plan_client_reservation":    (*Server).toolOmadaPlanClientReservation,
+	"omada_apply_client_reservation":   (*Server).toolOmadaApplyClientReservation,
 	"omada_list_dhcp_snoops":           (*Server).toolOmadaListDHCPSnoops,
 	"omada_list_logs":                  (*Server).toolOmadaListLogs,
 	"omada_list_lan_multicasts":        (*Server).toolOmadaListLANMulticasts,
@@ -315,6 +320,28 @@ func (s *Server) toolPingTarget(ctx context.Context, args map[string]interface{}
 	return okResult(toJSON(pingResult))
 }
 
+func (s *Server) toolServiceTriage(ctx context.Context, args map[string]interface{}) toolDispatchResult {
+	target := argString(args, "target")
+	if target == "" {
+		return errResult("target parameter is required")
+	}
+	port := argIntDefault(args, "port", 0)
+	if port == 0 {
+		return errResult("port parameter is required")
+	}
+	report, err := s.checkSvc.TriageService(ctx, service.ServiceTriageRequest{
+		Host: target, Port: port, Scheme: argString(args, "scheme"),
+		HealthPath: argString(args, "health_path"), ReadinessPath: argString(args, "readiness_path"),
+		SkipTLSVerify:  argBoolDefault(args, "skip_tls_verify", false),
+		Timeout:        time.Duration(argIntDefault(args, "timeout_seconds", 0)) * time.Second,
+		EvidenceSource: argString(args, "evidence_source"), SpecFile: argString(args, "spec_file"),
+	})
+	if err != nil {
+		return errResult(fmt.Sprintf("service triage failed: %v", err))
+	}
+	return okResult(toJSON(report))
+}
+
 func (s *Server) toolRunDoctor(_ context.Context, args map[string]interface{}) toolDispatchResult {
 	specPath, _ := args["spec_file"].(string)
 	var findings []models.CheckResult
@@ -484,6 +511,68 @@ func (s *Server) toolOmadaGetDHCPServerInfo(ctx context.Context, args map[string
 		return errResult(fmt.Sprintf("omada DHCP server info request failed: %v", err))
 	}
 	return okResult(toJSON(info))
+}
+
+func (s *Server) toolOmadaGetClientReservation(ctx context.Context, args map[string]interface{}) toolDispatchResult {
+	opts, msg := s.omadaOptionsFromArgs(args, true)
+	if msg != "" {
+		return errResult(msg)
+	}
+	mac, _ := args["client_mac"].(string)
+	if strings.TrimSpace(mac) == "" {
+		return errResult("client_mac parameter is required")
+	}
+	res, err := s.omadaSvc.GetClientReservation(ctx, opts, mac)
+	if err != nil {
+		return errResult(fmt.Sprintf("omada client reservation request failed: %v", err))
+	}
+	return okResult(toJSON(res))
+}
+
+func clientReservationRequestFromArgs(args map[string]interface{}) (service.OmadaClientReservationRequest, string) {
+	req := service.OmadaClientReservationRequest{}
+	req.ClientMAC, _ = args["client_mac"].(string)
+	req.NetworkID, _ = args["network_id"].(string)
+	req.IP, _ = args["ip"].(string)
+	req.ExpectedState, _ = args["expected_state"].(string)
+	for name, v := range map[string]string{"client_mac": req.ClientMAC, "network_id": req.NetworkID, "ip": req.IP} {
+		if strings.TrimSpace(v) == "" {
+			return req, name + " parameter is required"
+		}
+	}
+	return req, ""
+}
+
+func (s *Server) toolOmadaPlanClientReservation(ctx context.Context, args map[string]interface{}) toolDispatchResult {
+	opts, msg := s.omadaOptionsFromArgs(args, true)
+	if msg != "" {
+		return errResult(msg)
+	}
+	req, rmsg := clientReservationRequestFromArgs(args)
+	if rmsg != "" {
+		return errResult(rmsg)
+	}
+	plan, err := s.omadaSvc.PlanClientReservation(ctx, opts, req)
+	if err != nil {
+		return errResult(fmt.Sprintf("omada client reservation plan failed: %v", err))
+	}
+	return okResult(toJSON(plan))
+}
+
+func (s *Server) toolOmadaApplyClientReservation(ctx context.Context, args map[string]interface{}) toolDispatchResult {
+	opts, msg := s.omadaOptionsFromArgs(args, true)
+	if msg != "" {
+		return errResult(msg)
+	}
+	req, rmsg := clientReservationRequestFromArgs(args)
+	if rmsg != "" {
+		return errResult(rmsg)
+	}
+	res, err := s.omadaSvc.ApplyClientReservation(ctx, opts, req, argBoolDefault(args, "dry_run", true))
+	if err != nil {
+		return errResult(fmt.Sprintf("omada client reservation apply failed: %v", err))
+	}
+	return okResult(toJSON(res))
 }
 
 func (s *Server) toolOmadaGetDHCPSnoopStatus(ctx context.Context, args map[string]interface{}) toolDispatchResult {

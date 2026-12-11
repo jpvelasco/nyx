@@ -1,0 +1,19 @@
+{
+  "name": "nyx-audit-cli-darwin-x64",
+  "version": "0.0.0",
+  "description": "macOS x64 binary for nyx-audit-cli",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin/"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jpvelasco/nyx.git"
+  }
+}

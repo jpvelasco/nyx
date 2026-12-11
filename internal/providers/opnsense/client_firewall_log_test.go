@@ -62,9 +62,7 @@ func TestGetFirewallLogErrors(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tt.status)
 				if tt.body != "" {
-					if _, err := testutil.WriteBody(w, tt.body); err != nil {
-						t.Errorf("encode fixture: %v", err)
-					}
+					testutil.WriteBody(w, tt.body)
 				}
 			})
 			_, err := c.GetFirewallLog(t.Context(), tt.query)

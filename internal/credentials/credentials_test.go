@@ -12,6 +12,13 @@ import (
 	"testing"
 )
 
+func mustSet(t *testing.T, s *Store, provider, name string, entry Entry) {
+	t.Helper()
+	if err := s.Set(provider, name, entry); err != nil {
+		t.Fatalf("Set(%s, %s): %v", provider, name, err)
+	}
+}
+
 func newTestStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "credentials.json")
@@ -103,7 +110,7 @@ func TestGetMissing(t *testing.T) {
 	if _, ok := s.Get("omada", "default"); ok {
 		t.Error("Get on empty store = ok=true, want ok=false")
 	}
-	s.Set("omada", "default", Entry{"host": "h"})
+	mustSet(t, s, "omada", "default", Entry{"host": "h"})
 	if _, ok := s.Get("omada", "other"); ok {
 		t.Error("Get with unknown name = ok=true, want ok=false")
 	}
@@ -111,7 +118,7 @@ func TestGetMissing(t *testing.T) {
 
 func TestRemoveMissingNameWithExistingProvider(t *testing.T) {
 	s, _ := newTestStore(t)
-	s.Set("omada", "default", Entry{"host": "h"})
+	mustSet(t, s, "omada", "default", Entry{"host": "h"})
 	if err := s.Remove("omada", "missing"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Remove unknown name err = %v, want ErrNotFound", err)
 	}
@@ -130,9 +137,9 @@ func TestDefaultPath(t *testing.T) {
 
 func TestListAndProviders(t *testing.T) {
 	s, _ := newTestStore(t)
-	s.Set("omada", "default", Entry{"host": "h"})
-	s.Set("omada", "backup", Entry{"host": "b"})
-	s.Set("probe", "home", Entry{"host": "p"})
+	mustSet(t, s, "omada", "default", Entry{"host": "h"})
+	mustSet(t, s, "omada", "backup", Entry{"host": "b"})
+	mustSet(t, s, "probe", "home", Entry{"host": "p"})
 
 	names := s.List("omada")
 	if strings.Join(names, ",") != "backup,default" {
@@ -145,7 +152,7 @@ func TestListAndProviders(t *testing.T) {
 
 func TestRemove(t *testing.T) {
 	s, _ := newTestStore(t)
-	s.Set("omada", "default", Entry{"host": "h"})
+	mustSet(t, s, "omada", "default", Entry{"host": "h"})
 
 	if err := s.Remove("omada", "default"); err != nil {
 		t.Fatalf("Remove failed: %v", err)
@@ -293,12 +300,12 @@ func TestSaveWriteError(t *testing.T) {
 		if err := os.Chmod(path, 0400); err != nil {
 			t.Fatalf("Chmod failed: %v", err)
 		}
-		defer os.Chmod(path, 0600)
+		t.Cleanup(func() { restoreMode(t, path, 0600) })
 	} else {
 		if err := os.Chmod(filepath.Dir(path), 0500); err != nil {
 			t.Fatalf("Chmod failed: %v", err)
 		}
-		defer os.Chmod(filepath.Dir(path), 0700) // nosemgrep — 0700 is the least-privilege permission for a directory
+		t.Cleanup(func() { restoreMode(t, filepath.Dir(path), 0700) }) // 0700 is the least-privilege permission for a directory
 	}
 	if err := s.Set("omada", "default", Entry{"host": "h2"}); err == nil {
 		t.Error("Set against an unwritable store location should fail")
@@ -572,7 +579,7 @@ func TestOpenReportsLockAcquisitionFailure(t *testing.T) {
 	if err := os.Chmod(dir, 0500); err != nil {
 		t.Fatalf("Chmod failed: %v", err)
 	}
-	defer os.Chmod(dir, 0700) // nosemgrep — 0700 is the least-privilege permission for a directory
+	t.Cleanup(func() { restoreMode(t, dir, 0700) }) // 0700 is the least-privilege permission for a directory
 	if _, err := Open(filepath.Join(dir, "credentials.json")); err == nil || !strings.Contains(err.Error(), "locking credential store") {
 		t.Errorf("Open in an unwritable store directory = %v, want locking error", err)
 	}
@@ -705,5 +712,14 @@ func TestLockReleasePreservesCloseFailure(t *testing.T) {
 	}
 	if err := lock.release(); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("release lost close failure: %v", err)
+	}
+}
+
+// restoreMode puts a permission back after a test made a path unreadable, so
+// t.TempDir cleanup can remove it; a failure is reported, not dropped.
+func restoreMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(path, mode); err != nil { // nosemgrep — restoring the least-privilege mode the test lowered
+		t.Errorf("restoring %s to %v: %v", path, mode, err)
 	}
 }

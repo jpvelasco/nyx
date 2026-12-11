@@ -134,6 +134,9 @@ type omadaSurface interface {
 	GetClientTopology(ctx context.Context, opts service.OmadaOptions, clientMAC string) ([]service.OmadaClientTopologyNode, error)
 	DiagnoseDHCPPath(ctx context.Context, opts service.OmadaOptions, req service.OmadaDHCPPathRequest) (*service.OmadaDHCPPathReport, error)
 	GetDHCPServerInfo(ctx context.Context, opts service.OmadaOptions, networkID string) (*service.OmadaDHCPServerInfo, error)
+	GetClientReservation(ctx context.Context, opts service.OmadaOptions, clientMAC string) (*service.OmadaClientReservation, error)
+	PlanClientReservation(ctx context.Context, opts service.OmadaOptions, req service.OmadaClientReservationRequest) (*service.OmadaClientReservationPlan, error)
+	ApplyClientReservation(ctx context.Context, opts service.OmadaOptions, req service.OmadaClientReservationRequest, dryRun bool) (*service.OmadaClientReservationResult, error)
 	GetDHCPSnoopStatus(ctx context.Context, opts service.OmadaOptions) (*service.OmadaDHCPSnoopStatus, error)
 	ListDHCPSnoops(ctx context.Context, opts service.OmadaOptions) ([]service.OmadaDHCPSnoopRule, error)
 	ListEventLogs(context.Context, service.OmadaOptions, service.OmadaEventLogQuery) (service.OmadaEventLogPage, error)
@@ -476,6 +479,25 @@ func (s *Server) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			},
 		},
 		{
+			Name:        "service_triage",
+			Description: "Triage ONE explicit service endpoint from this host without guessing ports: one ICMP echo, one TCP connect, and optional HTTP GETs of a health path and a readiness path. Results stay separate (ICMP unreachable vs TCP refused vs TCP timeout vs HTTP status) with vantage (route device, gateway, source addresses), proxy use and observation times. Never scans, floods, sends inference requests, reconnects, or changes Docker, routes or firewalls. Host and container-network evidence is collected only when evidence_source is set: a fixed read-only command set (ip, ss, nft/iptables list, docker network ls/inspect) runs on that one source, never sudo or container inspection. target must be an IP address (link-local, multicast, unspecified and metadata addresses are refused); paths must be plain (no query, fragment or traversal). It does make real network connections from this host, so treat it as active, not passive. Read-only.",
+			InputSchema: inputSchema{
+				Type: "object",
+				Properties: map[string]propSchema{
+					"target":          {Type: "string", Description: "Service IP address"},
+					"port":            {Type: "integer", Description: "Service TCP port (1-65535)"},
+					"scheme":          {Type: "string", Description: "Optional http or https; enables the HTTP reads"},
+					"health_path":     {Type: "string", Description: "GET path for the health read (default /)"},
+					"readiness_path":  {Type: "string", Description: "Optional GET path for a separate readiness read"},
+					"skip_tls_verify": {Type: "boolean", Description: "Skip TLS verification for HTTPS reads"},
+					"timeout_seconds": {Type: "integer", Description: "Per-read timeout in seconds (default 5, max 15)"},
+					"evidence_source": {Type: "string", Description: "Opt in to read-only host and container-network evidence from this one source: 'local' (Linux) or a probe name from spec_file. Omit for none"},
+					"spec_file":       {Type: "string", Description: "Spec file declaring the probe named by evidence_source"},
+				},
+				Required: []string{"target", "port"},
+			},
+		},
+		{
 			Name:        "get_interfaces",
 			Description: "List all network interfaces and their addresses.",
 			InputSchema: inputSchema{
@@ -615,6 +637,33 @@ func (s *Server) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			InputSchema: omadaToolSchemaExtra(map[string]propSchema{
 				"client_mac": {Type: "string", Description: "Client MAC (colon or dash separators)"},
 			}, []string{"client_mac"}),
+		},
+		{
+			Name:        "omada_get_client_reservation",
+			Description: "Read a client's effective per-client fixed-address (DHCP reservation) setting: address, owning network and DHCP server, plus a state_token for expected-state protection. fixed_address_known=false means the controller did not report it, not that it is off. A reservation does not configure a host static address or stop a manual address conflict. client_mac is required. Read-only.",
+			InputSchema: omadaToolSchemaExtra(map[string]propSchema{
+				"client_mac": {Type: "string", Description: "Client MAC (colon or dash separators)"},
+			}, []string{"client_mac"}),
+		},
+		{
+			Name:        "omada_plan_client_reservation",
+			Description: "Validate a per-client DHCP reservation without changing anything: unique network ownership, Omada-served DHCP, subnet membership (not network/broadcast/gateway), and observed-lease conflicts. Other clients' reservations and controller reserved-address rules are reported unverified. Returns unchanged/create/update/refused and a state_token. Read-only.",
+			InputSchema: omadaToolSchemaExtra(map[string]propSchema{
+				"client_mac": {Type: "string", Description: "Client MAC (colon or dash separators)"},
+				"network_id": {Type: "string", Description: "LAN network id from omada_list_networks"},
+				"ip":         {Type: "string", Description: "IPv4 address to reserve inside the network's subnet"},
+			}, []string{"client_mac", "network_id", "ip"}),
+		},
+		{
+			Name:        "omada_apply_client_reservation",
+			Description: "Apply a per-client DHCP reservation. Dry-run default. Returns unchanged without a write when the reservation already exists. A real change needs expected_state (state_token from a plan) and is then refused as unverified: the controller write endpoint has not been verified on a live controller, so nothing is written. No reconnect, lease release, pool or host change is ever made.",
+			InputSchema: omadaToolSchemaExtra(map[string]propSchema{
+				"client_mac":     {Type: "string", Description: "Client MAC (colon or dash separators)"},
+				"network_id":     {Type: "string", Description: "LAN network id from omada_list_networks"},
+				"ip":             {Type: "string", Description: "IPv4 address to reserve inside the network's subnet"},
+				"expected_state": {Type: "string", Description: "state_token from omada_get_client_reservation or omada_plan_client_reservation; required for a real apply"},
+				"dry_run":        {Type: "boolean", Description: "Preview only. Default true."},
+			}, []string{"client_mac", "network_id", "ip"}),
 		},
 		{
 			Name:        "omada_get_dhcp_server_info",

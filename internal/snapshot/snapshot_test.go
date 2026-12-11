@@ -403,7 +403,11 @@ func TestLoadBaselineNotFound(t *testing.T) {
 		if err := os.Rename(bp, backup); err != nil {
 			t.Skipf("could not rename baseline: %v", err)
 		}
-		t.Cleanup(func() { os.Rename(backup, bp) })
+		t.Cleanup(func() {
+			if err := os.Rename(backup, bp); err != nil {
+				t.Errorf("restoring baseline: %v", err)
+			}
+		})
 	}
 
 	_, err = LoadBaseline()

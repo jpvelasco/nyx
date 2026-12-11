@@ -15,7 +15,15 @@
     "nyx": "run.js"
   },
   "scripts": {
-    "postinstall": "node install.js"
+    "test": "node --test"
+  },
+  "optionalDependencies": {
+    "nyx-audit-cli-linux-x64": "0.0.0",
+    "nyx-audit-cli-linux-arm64": "0.0.0",
+    "nyx-audit-cli-darwin-x64": "0.0.0",
+    "nyx-audit-cli-darwin-arm64": "0.0.0",
+    "nyx-audit-cli-windows-x64": "0.0.0",
+    "nyx-audit-cli-windows-arm64": "0.0.0"
   },
   "os": [
     "linux",
@@ -63,9 +71,6 @@
   ],
   "files": [
     "README.md",
-    "install.js",
-    "run.js",
-    "bin/"
-  ],
-  "binaryChecksums": {}
+    "run.js"
+  ]
 }

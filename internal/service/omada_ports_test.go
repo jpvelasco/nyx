@@ -952,7 +952,7 @@ func TestManagedPortVerificationAndSharedClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Logout(ctx)
+	defer func() { _ = c.Logout(ctx) }() // clears local state only
 	occupancy, ok := switchClients(ctx, c, site.EffectiveID(), omadabackend.NormalizeMAC(sw))
 	if !ok || len(occupancy[8]) != 2 {
 		t.Fatalf("shared port: %v %v", occupancy, ok)
