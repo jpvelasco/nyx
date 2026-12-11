@@ -24,7 +24,7 @@ func (c *Client) GetAttackDefenseSettings(ctx context.Context, siteID string) (A
 
 // ClientBlockStatus reads the controller's administrative client block flag.
 func (c *Client) ClientBlockStatus(ctx context.Context, siteID, mac string) (*bool, error) {
-	path, err := attackDefenseClientPath(siteID, mac)
+	path, err := clientDetailPath(siteID, mac)
 	if err != nil {
 		return nil, err
 	}
@@ -37,14 +37,14 @@ func (c *Client) ClientBlockStatus(ctx context.Context, siteID, mac string) (*bo
 
 // UnblockClient removes the administrative client block from a single client.
 func (c *Client) UnblockClient(ctx context.Context, siteID, mac string) error {
-	path, err := attackDefenseClientPath(siteID, mac)
+	path, err := clientDetailPath(siteID, mac)
 	if err != nil {
 		return err
 	}
 	return attackDefenseError("unblocking controller client; on failure verify current status before retrying", c.postCreate(ctx, path+"/unblock", nil, nil))
 }
 
-func attackDefenseClientPath(siteID, mac string) (string, error) {
+func clientDetailPath(siteID, mac string) (string, error) {
 	addr, err := net.ParseMAC(mac)
 	if err != nil || len(addr) != 6 {
 		return "", errors.New("client MAC must be a 48-bit MAC address")

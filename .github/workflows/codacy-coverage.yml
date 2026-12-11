@@ -15,6 +15,7 @@ jobs:
     # independent CI leg fails. Let the artifact determine whether to upload.
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # This workflow intentionally does not check out or execute the PR
       # revision. The only input from it is the coverage report artifact.

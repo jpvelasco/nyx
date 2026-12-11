@@ -32,12 +32,6 @@ linters:
     # Close/Flush/os.Remove/print* results are best-effort by convention.
     presets:
       - std-error-handling
-    rules:
-      # Tests assert on behavior; write errors on fixture servers and cleanups
-      # surface as failed assertions, so errcheck is for production code only.
-      - path: _test\.go
-        linters:
-          - errcheck
 
 formatters:
   enable:

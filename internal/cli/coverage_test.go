@@ -614,6 +614,36 @@ func TestMarshalSpecYAML(t *testing.T) {
 	}
 }
 
+func TestBareHostStripsEverythingButHostPort(t *testing.T) {
+	cases := map[string]string{
+		"10.0.0.1":      "10.0.0.1",
+		"10.0.0.1:8043": "10.0.0.1:8043",
+		"https://omada.lan:8043/path?api_key=SECRET": "omada.lan:8043",
+		"https://user:pw@omada.lan/":                 "omada.lan",
+		"  omada.lan  ":                              "omada.lan",
+		"":                                           "",
+		"http://%zz":                                 "",
+	}
+	for in, want := range cases {
+		if got := bareHost(in); got != want {
+			t.Errorf("bareHost(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestMarshalSpecYAMLHeaderOmitsHostSecrets(t *testing.T) {
+	out, err := marshalSpecYAML(&providers.ImportResult{
+		Spec:         &intent.Spec{Version: 1, Site: "t"},
+		ProviderInfo: providers.ProviderInfo{Host: "https://u:pw@10.0.0.1/?api_key=SECRET", Version: "1"},
+	}, "omada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(out); strings.Contains(text, "SECRET") || strings.Contains(text, "pw@") || !strings.Contains(text, "# Host: 10.0.0.1  ") {
+		t.Errorf("header leaks or mangles host: %s", text)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // fake provider for provider command tests
 // ---------------------------------------------------------------------------

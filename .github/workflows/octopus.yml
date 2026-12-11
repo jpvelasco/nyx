@@ -10,5 +10,6 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: octopusreview/action@c7156c0dc465c20e8b06da84b92b64f9ae8c7c36

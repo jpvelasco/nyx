@@ -55,7 +55,7 @@ func TestWriteCAPem(t *testing.T) {
 func TestCASignedServer(t *testing.T) {
 	const want = "ok-from-leaf"
 	serverURL, caPath := CASignedServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, want)
+		WriteBody(w, want)
 	}))
 
 	caPEM, err := os.ReadFile(caPath)

@@ -40,9 +40,7 @@ func TestOmadaWLANOptimizationCommand(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		if _, err := testutil.WriteBody(w, body); err != nil {
-			t.Errorf("writing response: %v", err)
-		}
+		testutil.WriteBody(w, body)
 	}))
 	t.Cleanup(ts.Close)
 	t.Setenv("OMADA_HOST", ts.URL)
