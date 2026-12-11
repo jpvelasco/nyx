@@ -66,11 +66,11 @@ func (c *Client) SetClientFixedAddress(ctx context.Context, siteID, clientMAC st
 	if err != nil || len(addr) != 6 {
 		return errors.New("client MAC must be a 48-bit MAC address")
 	}
-	
+
 	// Build the command path: network/sites/{siteId}/cmd/clients/{clientMac}/update-ipSetting
 	// Note: 6.3 uses update-ipSetting, 6.4+ uses set-ip-setting
 	path := "network/sites/" + url.PathEscape(siteID) + "/cmd/clients/" + dashMAC(addr.String()) + "/update-ipSetting"
-	
+
 	payload := struct {
 		UseFixedAddr *bool  `json:"useFixedAddr"`
 		NetID        string `json:"netId,omitempty"`
@@ -80,7 +80,7 @@ func (c *Client) SetClientFixedAddress(ctx context.Context, siteID, clientMAC st
 		NetID:        setting.NetworkID,
 		IP:           setting.IP,
 	}
-	
+
 	if err := c.patch(ctx, path, payload, nil); err != nil {
 		return fmt.Errorf("setting client fixed-address: %w", err)
 	}

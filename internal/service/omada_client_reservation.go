@@ -94,14 +94,14 @@ func (s *OmadaService) ClearClientReservation(ctx context.Context, opts OmadaOpt
 		if err != nil {
 			return nil, fmt.Errorf("reading current setting: %w", err)
 		}
-		
+
 		currentToken := reservationStateToken(clientMAC, before)
-		
+
 		// If expected-state is provided, verify it matches
 		if expectedState != "" && expectedState != currentToken {
 			return nil, fmt.Errorf("expected-state %s does not match current state %s; re-read and try again", expectedState, currentToken)
 		}
-		
+
 		// If already off, return unchanged
 		if before.UseFixedAddr == nil || !*before.UseFixedAddr {
 			return &OmadaClientReservationResult{
@@ -109,7 +109,7 @@ func (s *OmadaService) ClearClientReservation(ctx context.Context, opts OmadaOpt
 				DryRun:  false,
 			}, nil
 		}
-		
+
 		// Clear the fixed-address setting
 		off := false
 		setting := omadabackend.ClientFixedAddress{
@@ -118,18 +118,18 @@ func (s *OmadaService) ClearClientReservation(ctx context.Context, opts OmadaOpt
 		if err := client.SetClientFixedAddress(ctx, siteID, clientMAC, setting); err != nil {
 			return nil, err
 		}
-		
+
 		// Authoritative readback
 		updated, err := client.GetClientFixedAddress(ctx, siteID, clientMAC)
 		if err != nil {
 			return nil, fmt.Errorf("reading back after clear: %w", err)
 		}
-		
+
 		// Verify the clear took effect
 		if updated.UseFixedAddr != nil && *updated.UseFixedAddr {
 			return nil, fmt.Errorf("readback mismatch: fixed-address still enabled after clear")
 		}
-		
+
 		return &OmadaClientReservationResult{
 			Outcome: "cleared",
 			DryRun:  false,
@@ -341,7 +341,7 @@ func (s *OmadaService) ApplyClientReservation(ctx context.Context, opts OmadaOpt
 	if req.ExpectedState != plan.StateToken {
 		return nil, fmt.Errorf("the client's fixed-address setting changed since expected_state %s (now %s); re-run the plan and review before applying", req.ExpectedState, plan.StateToken)
 	}
-	
+
 	// Perform the write
 	return withSession(s, ctx, opts, func(client *omadabackend.Client, siteID string) (*OmadaClientReservationResult, error) {
 		// Write the new setting
@@ -354,18 +354,18 @@ func (s *OmadaService) ApplyClientReservation(ctx context.Context, opts OmadaOpt
 		if err := client.SetClientFixedAddress(ctx, siteID, req.ClientMAC, setting); err != nil {
 			return nil, err
 		}
-		
+
 		// Authoritative readback
 		updated, err := client.GetClientFixedAddress(ctx, siteID, req.ClientMAC)
 		if err != nil {
 			return nil, fmt.Errorf("reading back after write: %w", err)
 		}
-		
+
 		// Verify the write took effect
 		if updated.UseFixedAddr == nil || !*updated.UseFixedAddr || updated.NetworkID != req.NetworkID || updated.IP != req.IP {
 			return nil, fmt.Errorf("readback mismatch: wrote %s/%s, read back %s/%s (useFixedAddr=%v)", req.NetworkID, req.IP, updated.NetworkID, updated.IP, updated.UseFixedAddr)
 		}
-		
+
 		res.Outcome = plan.Action // "create" or "update"
 		return res, nil
 	})
