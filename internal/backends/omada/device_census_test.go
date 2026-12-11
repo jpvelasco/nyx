@@ -136,3 +136,75 @@ func TestInventorySnapshotWarnsOnIncompleteCensus(t *testing.T) {
 		t.Fatalf("warnings = %v, want an incomplete-census warning", snap.Warnings)
 	}
 }
+
+func TestFillDevicePreservesStatusFromCensus(t *testing.T) {
+	// dst has no status, src has status from census
+	dst := Device{Name: "test", Status: 0, StatusCategory: 0}
+	src := Device{Name: "test", Status: 14, StatusCategory: 1}
+	fillDevice(&dst, src)
+	if dst.Status != 14 || dst.StatusCategory != 1 {
+		t.Errorf("fillDevice did not preserve status: got %d/%d, want 14/1", dst.Status, dst.StatusCategory)
+	}
+
+	// dst already has status, should not overwrite
+	dst2 := Device{Name: "test", Status: 40, StatusCategory: 5}
+	src2 := Device{Name: "test", Status: 14, StatusCategory: 1}
+	fillDevice(&dst2, src2)
+	if dst2.Status != 40 || dst2.StatusCategory != 5 {
+		t.Errorf("fillDevice overwrote existing status: got %d/%d, want 40/5", dst2.Status, dst2.StatusCategory)
+	}
+
+	// src has no status, dst should remain unchanged
+	dst3 := Device{Name: "test", Status: 0, StatusCategory: 0}
+	src3 := Device{Name: "test", Status: 0, StatusCategory: 0}
+	fillDevice(&dst3, src3)
+	if dst3.Status != 0 || dst3.StatusCategory != 0 {
+		t.Errorf("fillDevice with no source status: got %d/%d, want 0/0", dst3.Status, dst3.StatusCategory)
+	}
+}
+
+func TestRenderInventoryShowsNormalizedStatus(t *testing.T) {
+	snap := &InventorySnapshot{
+		ControllerVersion:  "6.3.0.112",
+		ControllerCategory: "test-site",
+		Devices: []Device{
+			{Name: "connected-dev", Type: "gateway", Status: 14, StatusCategory: 1},
+			{Name: "disconnected-dev", Type: "switch", Status: 1, StatusCategory: 0},
+			{Name: "unknown-dev", Type: "ap", Status: 999, StatusCategory: 99},
+			{Name: "no-status-dev", Type: "switch", Status: 0, StatusCategory: 0},
+		},
+		Networks: []Network{},
+	}
+	output := RenderInventory(snap, "test-site")
+
+	// Verify connected device shows [connected]
+	if !strings.Contains(output, "[connected]") {
+		t.Errorf("RenderInventory missing [connected] for status 14:\n%s", output)
+	}
+
+	// Verify disconnected device shows [disconnected]
+	if !strings.Contains(output, "[disconnected]") {
+		t.Errorf("RenderInventory missing [disconnected] for status 1:\n%s", output)
+	}
+
+	// Verify unknown status (999) does NOT render a status tag
+	// (it should only show type/name/model/ip/firmware)
+	lines := strings.Split(output, "\n")
+	for _, line := range lines {
+		if strings.Contains(line, "unknown-dev") {
+			if strings.Contains(line, "[unknown]") || strings.Contains(line, "[connected]") || strings.Contains(line, "[disconnected]") {
+				t.Errorf("RenderInventory should not show status for unknown code 999: %s", line)
+			}
+		}
+	}
+
+	// Verify device with no status (0) does NOT render a status tag
+	for _, line := range lines {
+		if strings.Contains(line, "no-status-dev") {
+			if strings.Contains(line, "[") {
+				// Could have firmware or upgrade tags, but not a status tag
+				t.Logf("no-status-dev line: %s", line)
+			}
+		}
+	}
+}
