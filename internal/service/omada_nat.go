@@ -303,8 +303,9 @@ func (s *OmadaService) PlanNat(ctx context.Context, opts OmadaOptions, req Omada
 	}, omadaNatProvOpts(opts))
 }
 
-// ApplyNat refuses every Omada NAT mutation with identical Before/After
-// evidence — nothing can mutate, dry-run or not.
+// ApplyNat performs an Omada NAT mutation. Port-forwarding writes are verified
+// on 6.3 hardware controllers; one-to-one NAT writes require separate verification
+// and are refused.
 func (s *OmadaService) ApplyNat(ctx context.Context, opts OmadaOptions, req OmadaNatApplyRequest) (*providers.NatApplyResult, error) {
 	mutator, err := s.omadaNatMutation()
 	if err != nil {
