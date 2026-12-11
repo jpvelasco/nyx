@@ -22,6 +22,9 @@ type Device struct {
 	ShowModel       string `json:"showModel"`
 	CompoundModel   string `json:"compoundModel"`
 
+	Status         int `json:"status"`         // Granular status code from census
+	StatusCategory int `json:"statusCategory"` // High-level category code from census
+
 	FirmwareStatus   string `json:"-"`
 	FirmwareAdvisory string `json:"-"`
 }
@@ -115,6 +118,13 @@ func fillDevice(dst *Device, src Device) {
 		if strings.TrimSpace(*f.dst) == "" {
 			*f.dst = *f.src
 		}
+	}
+	// Preserve status fields from the census row when the base row lacks them.
+	if dst.Status == 0 && src.Status != 0 {
+		dst.Status = src.Status
+	}
+	if dst.StatusCategory == 0 && src.StatusCategory != 0 {
+		dst.StatusCategory = src.StatusCategory
 	}
 }
 
