@@ -18,7 +18,7 @@ go test ./internal/intent/...
 go test -run TestParseSpec ./internal/intent/...
 ```
 
-Go toolchain: `go.mod` declares `go 1.26.8` — the `go` directive is authoritative over any README minimum-version claim.
+The `go` directive in `go.mod` sets the minimum Go version for source builds.
 
 Local (Windows) gotchas:
 - Parallel `go test ./...` can hit localhost port-binding flakiness on this machine — prefer `go test -p 1 ./...` for reliable runs.
