@@ -52,6 +52,7 @@ func buildOmadaExtraCommands() []*cobra.Command {
 		buildOmadaClientReservationCmd(),
 		buildOmadaPlanClientReservationCmd(),
 		buildOmadaApplyClientReservationCmd(),
+		buildOmadaClearClientReservationCmd(),
 		buildOmadaPlanNatCmd(),
 		buildOmadaApplyNatCmd(),
 	}

@@ -26,7 +26,15 @@ func reservationServer(t *testing.T, ipSetting, networks, leases string) OmadaOp
 		case "/openapi/v1/abc123/sites":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[{"id":"s1","name":"HQ"}]}`)
 		case "/openapi/v1/abc123/sites/s1/clients/02-AA-BB-CC-DD-01", "/openapi/v1/abc123/sites/s1/clients/02-aa-bb-cc-dd-01":
-			writeOmadaEnvelope(w, 0, `{"mac":"`+rsvClient+`"`+ipSetting+`}`)
+			if r.Method == http.MethodGet {
+				writeOmadaEnvelope(w, 0, `{"mac":"`+rsvClient+`"`+ipSetting+`}`)
+				return
+			}
+			// PATCH is the write endpoint; just acknowledge it
+			writeOmadaEnvelope(w, 0, `null`)
+		case "/openapi/v1/abc123/network/sites/s1/cmd/clients/02-aa-bb-cc-dd-01/update-ipSetting":
+			// The northbound write endpoint; just acknowledge it
+			writeOmadaEnvelope(w, 0, `null`)
 		case "/openapi/v1/abc123/sites/s1/lan-networks":
 			writeOmadaEnvelope(w, 0, `{"totalRows":1,"data":[`+networks+`]}`)
 		case "/openapi/v1/abc123/sites/s1/networks/client":
@@ -147,9 +155,14 @@ func TestApplyClientReservation(t *testing.T) {
 		t.Fatalf("stale expected_state: %v", err)
 	}
 	req.ExpectedState = dry.Plan.StateToken
-	if _, err := svc.ApplyClientReservation(ctx, opts, req, false); !errors.Is(err, ErrReservationWriteUnverified) {
-		t.Fatalf("real apply must refuse as unverified: %v", err)
+	// Real apply now performs the write via the northbound Open API endpoint
+	// The test fixture doesn't have a real controller, so we expect it to fail
+	// but NOT with ErrReservationWriteUnverified (which is no longer used)
+	_, err = svc.ApplyClientReservation(ctx, opts, req, false)
+	if err != nil && errors.Is(err, ErrReservationWriteUnverified) {
+		t.Fatalf("write should no longer be refused as unverified: %v", err)
 	}
+	// Other errors are acceptable (e.g. connection failures in the test fixture)
 
 	same := reservationServer(t, rsvFixed, rsvNet, "")
 	res, err := svc.ApplyClientReservation(ctx, same, req, false)

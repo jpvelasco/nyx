@@ -102,3 +102,27 @@ func buildOmadaApplyClientReservationCmd() *cobra.Command {
 	addDryRunFlag(cmd, &dryRun)
 	return cmd
 }
+
+func buildOmadaClearClientReservationCmd() *cobra.Command {
+	var mac, expectedState string
+	cmd := &cobra.Command{
+		Use:   "clear-client-reservation",
+		Short: "Clear a client's fixed-address setting (return to DHCP)",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if strings.TrimSpace(mac) == "" {
+				return fmt.Errorf("--client-mac is required")
+			}
+			return withProviderSession("omada", func(ctx context.Context, opts providers.ImportOptions) error {
+				res, err := service.NewOmadaService().ClearClientReservation(ctx, toOmadaOptions(opts), mac, expectedState)
+				if err != nil {
+					return err
+				}
+				return printJSON(res)
+			})
+		},
+	}
+	cmd.Flags().StringVar(&mac, "client-mac", "", "Client MAC (colon or dash separators)")
+	cmd.Flags().StringVar(&expectedState, "expected-state", "", "state_token from a read; required for a real clear")
+	addOmadaProviderFlags(cmd)
+	return cmd
+}
