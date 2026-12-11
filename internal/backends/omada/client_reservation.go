@@ -55,8 +55,12 @@ func (c *Client) GetClientFixedAddress(ctx context.Context, siteID, clientMAC st
 }
 
 // SetClientFixedAddress updates a client's per-client fixed-address setting.
-// Uses the Open API v1 northbound endpoint: PATCH /openapi/v1/{omadacId}/network/sites/{siteId}/cmd/clients/{clientMac}/update-ipSetting
-// For 6.4+ controllers, the path is /set-ip-setting instead.
+// Uses the Open API v1 northbound endpoint documented at:
+// https://omada-northbound-docs-alpha.tplinkcloud.com/guides/account-level-access-guide
+//
+// Path: PATCH /openapi/v1/{omadacId}/network/sites/{siteId}/cmd/clients/{clientMac}/update-ipSetting
+// Operation: modifyClientIpSetting (6.3), setClientIpSetting (6.4+)
+// Permission: Site Clients Manager Modify
 func (c *Client) SetClientFixedAddress(ctx context.Context, siteID, clientMAC string, setting ClientFixedAddress) error {
 	addr, err := net.ParseMAC(clientMAC)
 	if err != nil || len(addr) != 6 {
