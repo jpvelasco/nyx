@@ -130,6 +130,16 @@ func (c *Client) put(ctx context.Context, path string, body interface{}, dest in
 	return c.doRequest(ctx, http.MethodPut, path, data, dest)
 }
 
+// patch performs an authenticated PATCH with a JSON body and decodes the
+// result field into dest. dest may be nil.
+func (c *Client) patch(ctx context.Context, path string, body interface{}, dest interface{}) error {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("marshaling request body: %w", err)
+	}
+	return c.doRequest(ctx, http.MethodPatch, path, data, dest)
+}
+
 // delete performs an authenticated DELETE with no body.
 func (c *Client) delete(ctx context.Context, path string) error {
 	return c.doRequest(ctx, http.MethodDelete, path, nil, nil)

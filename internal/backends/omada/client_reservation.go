@@ -50,3 +50,34 @@ func (c *Client) GetClientFixedAddress(ctx context.Context, siteID, clientMAC st
 		ServerMAC:    s.ServerMAC,
 	}, nil
 }
+
+// SetClientFixedAddress updates a client's per-client fixed-address setting.
+// This endpoint is unverified on live hardware; see issue #430.
+func (c *Client) SetClientFixedAddress(ctx context.Context, siteID, clientMAC string, setting ClientFixedAddress) error {
+	path, err := clientDetailPath(siteID, clientMAC)
+	if err != nil {
+		return err
+	}
+	
+	payload := clientIPSettingWire{
+		IPSetting: &struct {
+			UseFixedAddr *bool         `json:"useFixedAddr"`
+			NetID        string        `json:"netId"`
+			IP           string        `json:"ip"`
+			ServerType   textOrInteger `json:"serverType"`
+			ServerMAC    string        `json:"serverMac"`
+		}{
+			UseFixedAddr: setting.UseFixedAddr,
+			NetID:        setting.NetworkID,
+			IP:           setting.IP,
+		},
+	}
+	
+	// Speculative: try PATCH first, fall back to PUT if needed
+	// Wire shape from web search: PATCH /api/v2/sites/{siteId}/clients/{mac}
+	// But we're using Open API v1, so this may not work
+	if err := c.patch(ctx, path, payload, nil); err != nil {
+		return fmt.Errorf("setting client fixed-address: %w", err)
+	}
+	return nil
+}

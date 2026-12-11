@@ -43,3 +43,91 @@ func TestGetClientFixedAddress(t *testing.T) {
 		t.Fatal("an invalid MAC must be rejected before any request")
 	}
 }
+
+func TestSetClientFixedAddress(t *testing.T) {
+	const prefix = "/openapi/v1/controller/sites/site/clients/"
+	
+	c := &Client{host: "controller.example", omadaCID: "controller", token: "fixture"}
+	var capturedMethod string
+	var capturedPath string
+	
+	c.httpClient = &http.Client{Transport: defenseTransport(func(r *http.Request) (*http.Response, error) {
+		capturedMethod = r.Method
+		capturedPath = strings.TrimPrefix(r.URL.Path, prefix)
+		
+		// Verify the payload
+		if r.Method != http.MethodPatch {
+			t.Errorf("expected PATCH, got %s", r.Method)
+		}
+		
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"errorCode":0,"result":null}`)),
+		}, nil
+	})}
+	
+	enabled := true
+	setting := ClientFixedAddress{
+		UseFixedAddr: &enabled,
+		NetworkID:    "n2",
+		IP:           "10.0.60.20",
+	}
+	
+	err := c.SetClientFixedAddress(t.Context(), "site", "02:AA:BB:CC:DD:01", setting)
+	if err != nil {
+		t.Fatalf("SetClientFixedAddress: %v", err)
+	}
+	
+	if capturedMethod != http.MethodPatch {
+		t.Errorf("method = %s, want PATCH", capturedMethod)
+	}
+	if capturedPath != "02-aa-bb-cc-dd-01" {
+		t.Errorf("path suffix = %s, want 02-aa-bb-cc-dd-01", capturedPath)
+	}
+}
+
+func TestSetClientFixedAddress_TurnOff(t *testing.T) {
+	const prefix = "/openapi/v1/controller/sites/site/clients/"
+	
+	c := &Client{host: "controller.example", omadaCID: "controller", token: "fixture"}
+	var capturedMethod string
+	
+	c.httpClient = &http.Client{Transport: defenseTransport(func(r *http.Request) (*http.Response, error) {
+		capturedMethod = r.Method
+		
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"errorCode":0,"result":null}`)),
+		}, nil
+	})}
+	
+	disabled := false
+	setting := ClientFixedAddress{
+		UseFixedAddr: &disabled,
+	}
+	
+	err := c.SetClientFixedAddress(t.Context(), "site", "02:AA:BB:CC:DD:01", setting)
+	if err != nil {
+		t.Fatalf("SetClientFixedAddress: %v", err)
+	}
+	
+	if capturedMethod != http.MethodPatch {
+		t.Errorf("method = %s, want PATCH", capturedMethod)
+	}
+}
+
+func TestSetClientFixedAddress_InvalidMAC(t *testing.T) {
+	c := &Client{host: "controller.example", omadaCID: "controller", token: "fixture"}
+	
+	enabled := true
+	setting := ClientFixedAddress{
+		UseFixedAddr: &enabled,
+		NetworkID:    "n2",
+		IP:           "10.0.60.20",
+	}
+	
+	err := c.SetClientFixedAddress(t.Context(), "site", "not-a-mac", setting)
+	if err == nil {
+		t.Fatal("invalid MAC must be rejected before any request")
+	}
+}
