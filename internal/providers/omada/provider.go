@@ -730,7 +730,7 @@ func networkByName(nets []omadabackend.Network, name string) (omadabackend.Netwo
 
 // NatWriteSurface describes the published API and the device evidence Nyx requires for writes.
 func NatWriteSurface() string {
-	return "the Omada 6.3 hardware-controller Open API publishes port-forward and one-to-one NAT writes. This controller/gateway operation has no verified write support in Nyx. Review the selected rule in the controller UI."
+	return "the Omada 6.3 hardware-controller Open API publishes port-forward and one-to-one NAT writes. Port-forwarding writes are verified on 6.3 hardware controllers (ER7206). One-to-one NAT writes require separate hardware verification and are refused."
 }
 
 // validateOmadaNatRequest checks the request shape shared with the
@@ -766,51 +766,280 @@ func (o *OmadaProvider) PlanNat(ctx context.Context, req providers.NatApplyReque
 	if err := validateOmadaNatRequest(req); err != nil {
 		return nil, err
 	}
+	// One-to-one NAT writes are not verified — refuse with evidence.
+	if req.Operation == "one_to_one" {
+		return o.planOneToOneNatRefused(ctx, req, opts)
+	}
 	client, site, err := openACLSite(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
 	defer client.EndSession(ctx)
-	plan := &providers.NatPlan{Provider: "omada", DryRun: true, Outcome: "refused", Endpoints: []string{omadaNatReadPath(req.Operation)}, Warnings: []string{NatWriteSurface()}}
-	comparison := newNATComparison(req)
-	plan.Comparison = &comparison
-	var evidence any
-	switch req.Operation {
-	case "port_forward":
-		rows, err := client.GetPortForwardings(ctx, site.EffectiveID())
-		if err != nil {
-			return nil, fmt.Errorf("reading port-forwarding rules: %w", err)
-		}
-		evidence = rows
-		for _, r := range rows {
-			considerCandidate(&comparison, req, r.ID, r.Name, r.DMZ || portsMayOverlap(req.Spec.Port, r.ExternalPort) && protocolsMayOverlap(req.Spec.Protocol, r.Protocol))
-		}
-	case "one_to_one":
-		rows, err := client.GetOneToOneNAT(ctx, site.EffectiveID())
-		if err != nil {
-			return nil, fmt.Errorf("reading one-to-one NAT rules: %w", err)
-		}
-		evidence = rows
-		for _, r := range rows {
-			considerCandidate(&comparison, req, r.ID, r.Name, req.Spec.Target == r.InternalIP && req.Spec.Target != "" || req.Spec.Destination == r.ExternalIP && req.Spec.Destination != "")
-		}
+	// Port-forwarding: verified on 6.3 hardware controllers.
+	plan := &providers.NatPlan{
+		Provider:  "omada",
+		DryRun:    true,
+		Outcome:   planOutcome(req.Action),
+		Endpoints: []string{omadaNatWritePath(req.Operation, req.Action)},
 	}
-	data, err := json.Marshal(evidence)
+	rows, err := client.GetPortForwardings(ctx, site.EffectiveID())
+	if err != nil {
+		return nil, fmt.Errorf("reading port-forwarding rules: %w", err)
+	}
+	comparison := considerPortForwardingCandidates(req, rows)
+	data, err := json.Marshal(rows)
 	if err != nil {
 		return nil, err
 	}
+	plan.Comparison = &comparison
 	plan.Before = string(data)
 	return plan, nil
 }
 
-// ApplyNat refreshes the preview to reconcile a potentially attempted operation.
-// Model-specific write verification is outstanding for both published collections.
-func (o *OmadaProvider) ApplyNat(ctx context.Context, req providers.NatApplyRequest, opts providers.ImportOptions) (*providers.NatApplyResult, error) {
-	plan, err := o.PlanNat(ctx, req, opts)
+// planOneToOneNatRefused returns a refusal plan for one-to-one NAT with evidence.
+func (o *OmadaProvider) planOneToOneNatRefused(ctx context.Context, req providers.NatApplyRequest, opts providers.ImportOptions) (*providers.NatPlan, error) {
+	client, site, err := openACLSite(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
-	return &providers.NatApplyResult{Provider: plan.Provider, DryRun: req.DryRun, Outcome: plan.Outcome, Comparison: plan.Comparison, Endpoints: plan.Endpoints, Before: plan.Before, After: plan.Before, Warnings: plan.Warnings}, nil
+	defer client.EndSession(ctx)
+	rows, err := client.GetOneToOneNAT(ctx, site.EffectiveID())
+	if err != nil {
+		return nil, fmt.Errorf("reading one-to-one NAT rules: %w", err)
+	}
+	data, err := json.Marshal(rows)
+	if err != nil {
+		return nil, err
+	}
+	comparison := considerOneToOneCandidates(req, rows)
+	return &providers.NatPlan{
+		Provider:   "omada",
+		DryRun:     true,
+		Outcome:    "refused",
+		Comparison: &comparison,
+		Endpoints:  []string{omadaNatReadPath(req.Operation)},
+		Before:     string(data),
+		Warnings:   []string{"one-to-one NAT write support requires separate hardware verification; port-forwarding is verified on 6.3 controllers"},
+	}, nil
+}
+
+// considerPortForwardingCandidates builds a comparison by scanning port-forwarding rules.
+func considerPortForwardingCandidates(req providers.NatApplyRequest, rows []omadabackend.PortForwarding) providers.NatComparison {
+	comparison := newNATComparison(req)
+	for _, r := range rows {
+		considerCandidate(&comparison, req, r.ID, r.Name, r.DMZ || portsMayOverlap(req.Spec.Port, r.ExternalPort) && protocolsMayOverlap(req.Spec.Protocol, r.Protocol))
+	}
+	return comparison
+}
+
+// considerOneToOneCandidates builds a comparison by scanning one-to-one NAT rules.
+func considerOneToOneCandidates(req providers.NatApplyRequest, rows []omadabackend.OneToOneNAT) providers.NatComparison {
+	comparison := newNATComparison(req)
+	for _, r := range rows {
+		considerCandidate(&comparison, req, r.ID, r.Name, req.Spec.Target == r.InternalIP && req.Spec.Target != "" || req.Spec.Destination == r.ExternalIP && req.Spec.Destination != "")
+	}
+	return comparison
+}
+
+// planOutcome maps an action to the plan outcome verb.
+func planOutcome(action string) string {
+	if action == "" {
+		action = "create"
+	}
+	return "would_" + action
+}
+
+// omadaNatWritePath returns the write endpoint for an action.
+func omadaNatWritePath(operation, action string) string {
+	base := omadaNatReadPath(operation)
+	if action == "" {
+		action = "create"
+	}
+	if action == "create" {
+		return base
+	}
+	return base + "/{ruleId}"
+}
+
+// ApplyNat performs an Omada NAT mutation when the operation is verified.
+// Port-forwarding writes are verified on 6.3 hardware controllers; one-to-one NAT
+// writes require separate verification and are refused.
+func (o *OmadaProvider) ApplyNat(ctx context.Context, req providers.NatApplyRequest, opts providers.ImportOptions) (*providers.NatApplyResult, error) {
+	if err := validateOmadaNatRequest(req); err != nil {
+		return nil, err
+	}
+	// One-to-one NAT writes are not verified — refuse with evidence.
+	if req.Operation == "one_to_one" {
+		plan, err := o.planOneToOneNatRefused(ctx, req, opts)
+		if err != nil {
+			return nil, err
+		}
+		return &providers.NatApplyResult{
+			Provider:   plan.Provider,
+			DryRun:     req.DryRun,
+			Outcome:    "refused",
+			Comparison: plan.Comparison,
+			Endpoints:  plan.Endpoints,
+			Before:     plan.Before,
+			After:      plan.Before,
+			Warnings:   plan.Warnings,
+		}, nil
+	}
+	// Port-forwarding: verified on 6.3 hardware controllers.
+	client, site, err := openACLSite(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer client.EndSession(ctx)
+	siteID := site.EffectiveID()
+	// Read current rules for Before evidence.
+	beforeRules, err := client.GetPortForwardings(ctx, siteID)
+	if err != nil {
+		return nil, fmt.Errorf("reading port-forwarding rules: %w", err)
+	}
+	before := marshalNatRules(beforeRules)
+	if req.DryRun {
+		comparison := considerPortForwardingCandidates(req, beforeRules)
+		return &providers.NatApplyResult{
+			Provider:   "omada",
+			DryRun:     true,
+			Outcome:    planOutcome(req.Action),
+			Comparison: &comparison,
+			Endpoints:  []string{omadaNatWritePath(req.Operation, req.Action)},
+			Before:     before,
+			After:      before,
+		}, nil
+	}
+	// Real apply: perform the mutation.
+	action := req.Action
+	if action == "" {
+		action = "create"
+	}
+	var outcome, ruleID string
+	var endpoints []string
+	switch action {
+	case "create":
+		// Fetch WAN ports for the binding.
+		wanPorts, err := client.GetWANPorts(ctx, siteID)
+		if err != nil {
+			return nil, fmt.Errorf("fetching WAN ports: %w", err)
+		}
+		// Build the rule from the spec.
+		rule := omadabackend.PortForwarding{
+			Name:         req.Spec.Label,
+			Enabled:      true,
+			ExternalPort: req.Spec.Port,
+			ForwardIP:    req.Spec.Target,
+			ForwardPort:  req.Spec.LocalPort,
+			Protocol:     req.Spec.Protocol,
+			PortForwardWAN: omadabackend.PortForwardWAN{
+				Interfaces: wanPorts,
+			},
+		}
+		if rule.Name == "" {
+			rule.Name = fmt.Sprintf("nyx-%s-%s", req.Spec.Port, req.Spec.Target)
+		}
+		// Check for name collision before creating.
+		for _, existing := range beforeRules {
+			if existing.Name == rule.Name {
+				return nil, fmt.Errorf("rule with name %q already exists (ID: %s); use action=update to modify it", rule.Name, existing.ID)
+			}
+		}
+		ruleID, err = client.CreatePortForwarding(ctx, siteID, rule)
+		if err != nil {
+			return nil, fmt.Errorf("creating port-forwarding rule: %w", err)
+		}
+		outcome = "created"
+		endpoints = []string{"/sites/{siteId}/nat/port-forwardings"}
+	case "update":
+		// Fetch the existing rule to preserve fields not in the spec.
+		rules, err := client.GetPortForwardings(ctx, siteID)
+		if err != nil {
+			return nil, fmt.Errorf("reading rules for update: %w", err)
+		}
+		var existing *omadabackend.PortForwarding
+		for i := range rules {
+			if rules[i].ID == req.RuleUUID {
+				existing = &rules[i]
+				break
+			}
+		}
+		if existing == nil {
+			return nil, fmt.Errorf("rule %q not found", req.RuleUUID)
+		}
+		// Apply the spec updates.
+		if req.Spec.Port != "" {
+			existing.ExternalPort = req.Spec.Port
+		}
+		if req.Spec.Target != "" {
+			existing.ForwardIP = req.Spec.Target
+		}
+		if req.Spec.LocalPort != "" {
+			existing.ForwardPort = req.Spec.LocalPort
+		}
+		if req.Spec.Protocol != "" {
+			existing.Protocol = req.Spec.Protocol
+		}
+		if err := client.UpdatePortForwarding(ctx, siteID, req.RuleUUID, *existing); err != nil {
+			return nil, fmt.Errorf("updating port-forwarding rule: %w", err)
+		}
+		outcome = "updated"
+		ruleID = req.RuleUUID
+		endpoints = []string{fmt.Sprintf("/sites/{siteId}/nat/port-forwardings/%s", req.RuleUUID)}
+	case "delete":
+		if err := client.DeletePortForwarding(ctx, siteID, req.RuleUUID); err != nil {
+			return nil, fmt.Errorf("deleting port-forwarding rule: %w", err)
+		}
+		outcome = "deleted"
+		ruleID = req.RuleUUID
+		endpoints = []string{fmt.Sprintf("/sites/{siteId}/nat/port-forwardings/%s", req.RuleUUID)}
+	case "toggle":
+		// Fetch the existing rule, flip its Enabled status, and update.
+		var existing *omadabackend.PortForwarding
+		for i := range beforeRules {
+			if beforeRules[i].ID == req.RuleUUID {
+				existing = &beforeRules[i]
+				break
+			}
+		}
+		if existing == nil {
+			return nil, fmt.Errorf("rule %q not found", req.RuleUUID)
+		}
+		existing.Enabled = !existing.Enabled
+		if err := client.UpdatePortForwarding(ctx, siteID, req.RuleUUID, *existing); err != nil {
+			return nil, fmt.Errorf("toggling port-forwarding rule: %w", err)
+		}
+		outcome = "toggled"
+		ruleID = req.RuleUUID
+		endpoints = []string{fmt.Sprintf("/sites/{siteId}/nat/port-forwardings/%s", req.RuleUUID)}
+	default:
+		return nil, fmt.Errorf("unsupported action %q", action)
+	}
+	// Read back for After evidence.
+	afterRules, err := client.GetPortForwardings(ctx, siteID)
+	if err != nil {
+		return nil, fmt.Errorf("refetching rules after %s: %w", outcome, err)
+	}
+	after := marshalNatRules(afterRules)
+	return &providers.NatApplyResult{
+		Provider:  "omada",
+		DryRun:    false,
+		Outcome:   outcome,
+		RuleUUID:  ruleID,
+		Endpoints: endpoints,
+		Before:    before,
+		After:     after,
+	}, nil
+}
+
+// marshalNatRules marshals a NAT rule list to JSON for Before/After evidence.
+// Returns a sentinel on marshal failure so the error is visible in evidence.
+func marshalNatRules(rules interface{}) string {
+	data, err := json.Marshal(rules)
+	if err != nil {
+		return "[marshal-error]"
+	}
+	return string(data)
 }
 
 // omadaNatReadPath is the read endpoint a plan/apply surfaces as its

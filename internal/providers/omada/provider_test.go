@@ -1497,15 +1497,14 @@ func TestLookupACLMatch_NamedRuleMustCoverRequestedEndpoints(t *testing.T) {
 }
 
 // TestPlanNatHoldsClearly verifies the published catalog and device verification boundary.
-func TestPlanNatHoldsClearly(t *testing.T) {
+func TestPlanNatPortForwardingPreview(t *testing.T) {
 	var writes []string
 	ts := omadaServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/openapi/authorize/token"):
 			writeEnvelope(w, 0, "", `{"accessToken":"t1"}`)
 		case r.Method != http.MethodGet:
-			// Every non-token write is recorded and refused: the HOLD
-			// must never touch a mutation path.
+			// Every non-token write is recorded and refused: PlanNat must never touch a mutation path.
 			writes = append(writes, r.Method+" "+r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		case strings.Contains(r.URL.Path, "/nat/port-forwardings"):
@@ -1532,26 +1531,11 @@ func TestPlanNatHoldsClearly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanNat: %v", err)
 	}
-	if plan.Provider != "omada" || plan.Outcome != "refused" {
-		t.Errorf("plan = %+v, want a clear refusal", plan)
+	if plan.Provider != "omada" || plan.Outcome != "would_create" {
+		t.Errorf("plan = %+v, want would_create", plan)
 	}
-	if len(plan.Warnings) == 0 {
-		t.Error("the refusal must explain the missing write surface (HOLD clearly)")
-	}
-	var explainsSurface, pointsAtUIOrOpnsense bool
-	for _, w := range plan.Warnings {
-		if strings.Contains(w, "Open API") && strings.Contains(w, "port-forward") {
-			explainsSurface = true
-		}
-		if strings.Contains(w, "controller UI") || strings.Contains(w, "opnsense") {
-			pointsAtUIOrOpnsense = true
-		}
-	}
-	if !explainsSurface {
-		t.Errorf("warnings should explain the Open API NAT write gap: %v", plan.Warnings)
-	}
-	if !pointsAtUIOrOpnsense {
-		t.Errorf("warnings should point at the controller UI or the opnsense NAT write path: %v", plan.Warnings)
+	if len(plan.Comparison.Candidates) == 0 {
+		t.Error("the plan should identify candidate rules")
 	}
 	if !strings.Contains(plan.Before, "pf-1") {
 		t.Errorf("the plan should carry the current rules as Before evidence, got %q", plan.Before)
@@ -1561,20 +1545,29 @@ func TestPlanNatHoldsClearly(t *testing.T) {
 	}
 }
 
-// TestApplyNatAlwaysRefuses pins the apply half of the HOLD: no request
-// can mutate NAT on Omada through nyx — a real apply is refused with
-// identical Before/After evidence, and no write path is ever touched.
-func TestApplyNatAlwaysRefuses(t *testing.T) {
+// TestApplyNatPortForwardingCreate verifies that port-forwarding create
+// works on the verified 6.3 hardware controller schema.
+func TestApplyNatPortForwardingCreate(t *testing.T) {
 	var writes []string
+	var createdRule map[string]interface{}
 	ts := omadaServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/openapi/authorize/token"):
 			writeEnvelope(w, 0, "", `{"accessToken":"t1"}`)
-		case r.Method != http.MethodGet:
+		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/nat/port-forwardings"):
 			writes = append(writes, r.Method+" "+r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
-		case strings.Contains(r.URL.Path, "/nat/port-forwardings"):
-			writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
+			// Parse the created rule from the request body.
+			var rule map[string]interface{}
+			if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
+				t.Errorf("decoding create request: %v", err)
+			}
+			createdRule = rule
+			// Return the created rule with an ID (simulating the controller's behavior after create).
+			writeEnvelope(w, 0, "", `{"id":"pf-2"}`)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/nat/port-forwardings"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"id":"pf-1","name":"test-rule","status":true,"externalPort":"8443","forwardIp":"10.0.40.10","forwardPort":"443","protocol":1,"interfaceWanPortId":["0"]}]}`)
+		case strings.Contains(r.URL.Path, "/internet/basic-info"):
+			writeEnvelope(w, 0, "", `{"portList":[{"portId":"0","portMode":0,"name":"WAN1"},{"portId":"1","portMode":1,"name":"LAN1"}]}`)
 		case strings.Contains(r.URL.Path, "/sites"):
 			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"siteId":"s1","name":"HQ"}]}`)
 		case strings.Contains(r.URL.Path, "/devices"):
@@ -1584,30 +1577,207 @@ func TestApplyNatAlwaysRefuses(t *testing.T) {
 		}
 	}))
 	p := &OmadaProvider{}
-	for _, dryRun := range []bool{true, false} {
-		res, err := p.ApplyNat(context.Background(), providers.NatApplyRequest{
-			Operation: "port_forward",
-			Action:    "create",
-			DryRun:    dryRun,
-			Spec: providers.NatRuleSpec{
-				Port:      "8443",
-				Target:    "10.0.40.10",
-				LocalPort: "443",
-				Protocol:  "tcp",
-			},
-		}, providers.ImportOptions{Host: ts.URL, ClientID: "admin", ClientSecret: "pw", Site: "HQ", SkipTLSVerify: true})
-		if err != nil {
-			t.Fatalf("ApplyNat(dryRun=%v): %v", dryRun, err)
-		}
-		if res.Outcome != "refused" {
-			t.Errorf("ApplyNat(dryRun=%v) outcome = %q, want refused for an unverified gateway", dryRun, res.Outcome)
-		}
-		if res.Before != res.After {
-			t.Errorf("ApplyNat(dryRun=%v) must not change the evidence", dryRun)
-		}
+	res, err := p.ApplyNat(context.Background(), providers.NatApplyRequest{
+		Operation: "port_forward",
+		Action:    "create",
+		DryRun:    false,
+		Spec: providers.NatRuleSpec{
+			Port:      "9443",
+			Target:    "10.0.40.20",
+			LocalPort: "9443",
+			Protocol:  "tcp",
+			Label:     "new-test-rule",
+		},
+	}, providers.ImportOptions{Host: ts.URL, ClientID: "admin", ClientSecret: "pw", Site: "HQ", SkipTLSVerify: true})
+	if err != nil {
+		t.Fatalf("ApplyNat: %v", err)
 	}
-	if len(writes) > 0 {
-		t.Errorf("ApplyNat must never touch a write path, saw %v", writes)
+	if res.Outcome != "created" {
+		t.Errorf("outcome = %q, want created", res.Outcome)
+	}
+	if res.RuleUUID != "pf-2" {
+		t.Errorf("ruleUUID = %q, want pf-2", res.RuleUUID)
+	}
+	if len(writes) != 1 {
+		t.Errorf("expected 1 write, got %d: %v", len(writes), writes)
+	}
+	if name, ok := createdRule["name"].(string); !ok || name != "new-test-rule" {
+		t.Errorf("created rule name = %v, want new-test-rule", createdRule["name"])
+	}
+	if port, ok := createdRule["externalPort"].(string); !ok || port != "9443" {
+		t.Errorf("created rule externalPort = %v, want 9443", createdRule["externalPort"])
+	}
+	if wanIDs, ok := createdRule["interfaceWanPortId"].([]interface{}); !ok || len(wanIDs) != 1 || wanIDs[0] != "0" {
+		t.Errorf("created rule WAN bindings = %v, want [0]", createdRule["interfaceWanPortId"])
+	}
+}
+
+// TestApplyNatPortForwardingUpdate verifies that port-forwarding update works.
+func TestApplyNatPortForwardingUpdate(t *testing.T) {
+	var updatedRule map[string]interface{}
+	ts := omadaServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/openapi/authorize/token"):
+			writeEnvelope(w, 0, "", `{"accessToken":"t1"}`)
+		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/nat/port-forwardings/pf-1"):
+			var rule map[string]interface{}
+			if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
+				t.Errorf("decoding update request: %v", err)
+			}
+			updatedRule = rule
+			writeEnvelope(w, 0, "", `{}`)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/nat/port-forwardings"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"id":"pf-1","name":"test-rule","status":true,"externalPort":"8443","forwardIp":"10.0.40.10","forwardPort":"443","protocol":1,"interfaceWanPortId":["0"]}]}`)
+		case strings.Contains(r.URL.Path, "/sites"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"siteId":"s1","name":"HQ"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	p := &OmadaProvider{}
+	res, err := p.ApplyNat(context.Background(), providers.NatApplyRequest{
+		Operation: "port_forward",
+		Action:    "update",
+		RuleUUID:  "pf-1",
+		DryRun:    false,
+		Spec: providers.NatRuleSpec{
+			Port:     "9443",
+			Target:   "10.0.40.20",
+			Protocol: "udp",
+		},
+	}, providers.ImportOptions{Host: ts.URL, ClientID: "admin", ClientSecret: "pw", Site: "HQ", SkipTLSVerify: true})
+	if err != nil {
+		t.Fatalf("ApplyNat: %v", err)
+	}
+	if res.Outcome != "updated" {
+		t.Errorf("outcome = %q, want updated", res.Outcome)
+	}
+	if res.RuleUUID != "pf-1" {
+		t.Errorf("ruleUUID = %q, want pf-1", res.RuleUUID)
+	}
+	if port, ok := updatedRule["externalPort"].(string); !ok || port != "9443" {
+		t.Errorf("updated rule externalPort = %v, want 9443", updatedRule["externalPort"])
+	}
+	if ip, ok := updatedRule["forwardIp"].(string); !ok || ip != "10.0.40.20" {
+		t.Errorf("updated rule forwardIp = %v, want 10.0.40.20", updatedRule["forwardIp"])
+	}
+}
+
+// TestApplyNatPortForwardingDelete verifies that port-forwarding delete works.
+func TestApplyNatPortForwardingDelete(t *testing.T) {
+	var deleteCalled bool
+	ts := omadaServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/openapi/authorize/token"):
+			writeEnvelope(w, 0, "", `{"accessToken":"t1"}`)
+		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/nat/port-forwardings/pf-1"):
+			deleteCalled = true
+			writeEnvelope(w, 0, "", `{}`)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/nat/port-forwardings"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"id":"pf-1","name":"test-rule","status":true,"externalPort":"8443","forwardIp":"10.0.40.10","forwardPort":"443","protocol":1,"interfaceWanPortId":["0"]}]}`)
+		case strings.Contains(r.URL.Path, "/sites"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"siteId":"s1","name":"HQ"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	p := &OmadaProvider{}
+	res, err := p.ApplyNat(context.Background(), providers.NatApplyRequest{
+		Operation: "port_forward",
+		Action:    "delete",
+		RuleUUID:  "pf-1",
+		DryRun:    false,
+	}, providers.ImportOptions{Host: ts.URL, ClientID: "admin", ClientSecret: "pw", Site: "HQ", SkipTLSVerify: true})
+	if err != nil {
+		t.Fatalf("ApplyNat: %v", err)
+	}
+	if !deleteCalled {
+		t.Error("delete was not called")
+	}
+	if res.Outcome != "deleted" {
+		t.Errorf("outcome = %q, want deleted", res.Outcome)
+	}
+	if res.RuleUUID != "pf-1" {
+		t.Errorf("ruleUUID = %q, want pf-1", res.RuleUUID)
+	}
+}
+
+// TestApplyNatPortForwardingToggle verifies that port-forwarding toggle flips the enabled status.
+func TestApplyNatPortForwardingToggle(t *testing.T) {
+	var toggledRule map[string]interface{}
+	ts := omadaServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/openapi/authorize/token"):
+			writeEnvelope(w, 0, "", `{"accessToken":"t1"}`)
+		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/nat/port-forwardings/pf-1"):
+			var rule map[string]interface{}
+			if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
+				t.Errorf("decoding toggle request: %v", err)
+			}
+			toggledRule = rule
+			writeEnvelope(w, 0, "", `{}`)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/nat/port-forwardings"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"id":"pf-1","name":"test-rule","status":true,"externalPort":"8443","forwardIp":"10.0.40.10","forwardPort":"443","protocol":1,"interfaceWanPortId":["0"]}]}`)
+		case strings.Contains(r.URL.Path, "/sites"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"siteId":"s1","name":"HQ"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	p := &OmadaProvider{}
+	res, err := p.ApplyNat(context.Background(), providers.NatApplyRequest{
+		Operation: "port_forward",
+		Action:    "toggle",
+		RuleUUID:  "pf-1",
+		DryRun:    false,
+	}, providers.ImportOptions{Host: ts.URL, ClientID: "admin", ClientSecret: "pw", Site: "HQ", SkipTLSVerify: true})
+	if err != nil {
+		t.Fatalf("ApplyNat: %v", err)
+	}
+	if res.Outcome != "toggled" {
+		t.Errorf("outcome = %q, want toggled", res.Outcome)
+	}
+	if status, ok := toggledRule["status"].(bool); !ok || status != false {
+		t.Errorf("toggled rule status = %v, want false (was true)", toggledRule["status"])
+	}
+}
+
+// TestApplyNatOneToOneRefuses pins the refusal for one-to-one NAT, which
+// requires separate hardware verification.
+func TestApplyNatOneToOneRefuses(t *testing.T) {
+	ts := omadaServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/openapi/authorize/token"):
+			writeEnvelope(w, 0, "", `{"accessToken":"t1"}`)
+		case r.Method != http.MethodGet:
+			t.Errorf("one-to-one NAT apply must not issue writes, saw %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusForbidden)
+		case strings.Contains(r.URL.Path, "/nat/one-to-one-nat"):
+			writeEnvelope(w, 0, "", `{"totalRows":0,"data":[]}`)
+		case strings.Contains(r.URL.Path, "/sites"):
+			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"siteId":"s1","name":"HQ"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	p := &OmadaProvider{}
+	res, err := p.ApplyNat(context.Background(), providers.NatApplyRequest{
+		Operation: "one_to_one",
+		Action:    "create",
+		DryRun:    false,
+		Spec: providers.NatRuleSpec{
+			Target:      "10.0.40.10",
+			Destination: "203.0.113.10",
+		},
+	}, providers.ImportOptions{Host: ts.URL, ClientID: "admin", ClientSecret: "pw", Site: "HQ", SkipTLSVerify: true})
+	if err != nil {
+		t.Fatalf("ApplyNat: %v", err)
+	}
+	if res.Outcome != "refused" {
+		t.Errorf("outcome = %q, want refused", res.Outcome)
+	}
+	if len(res.Warnings) == 0 || !strings.Contains(res.Warnings[0], "verification") {
+		t.Errorf("expected verification warning, got %v", res.Warnings)
 	}
 }
 
@@ -1747,6 +1917,8 @@ func TestNATComparisonReconcilesOperatorWrite(t *testing.T) {
 			writeEnvelope(w, 0, "", response)
 		case strings.HasSuffix(r.URL.Path, "/one-to-one-nat"):
 			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"id":"one","internalIp":"192.0.2.10","externalIp":"192.0.2.4","interfaceIds":["wan"]}]}`)
+		case strings.HasSuffix(r.URL.Path, "/internet/basic-info"):
+			writeEnvelope(w, 0, "", `{"portList":[{"portId":"0","portMode":0,"name":"WAN1"},{"portId":"1","portMode":1,"name":"LAN1"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/sites"):
 			writeEnvelope(w, 0, "", `{"totalRows":1,"data":[{"siteId":"fixture","name":"example"}]}`)
 		default:
@@ -1755,7 +1927,7 @@ func TestNATComparisonReconcilesOperatorWrite(t *testing.T) {
 	}))
 	opts := providers.ImportOptions{Host: ts.URL, ClientID: "fixture", ClientSecret: "fixture", Site: "example", SkipTLSVerify: true}
 	p := &OmadaProvider{}
-	req := providers.NatApplyRequest{Operation: "port_forward", Spec: providers.NatRuleSpec{Port: "443", Target: "192.0.2.10", Protocol: "tcp"}}
+	req := providers.NatApplyRequest{Operation: "port_forward", Spec: providers.NatRuleSpec{Port: "443", Target: "192.0.2.10", Protocol: "tcp"}, DryRun: true}
 	first, err := p.PlanNat(t.Context(), req, opts)
 	if err != nil || first.Comparison.Observation != "no_candidate_reported" || first.Comparison.Method != "POST" {
 		t.Fatalf("first read: %+v %v", first, err)

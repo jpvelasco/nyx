@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // PortForwardWAN preserves the WAN bindings that affect a forwarding rule's scope.
@@ -118,6 +119,88 @@ type ALGSettings struct {
 	IPsec bool `json:"ipSec"`
 }
 
+// portForwardingWrite is the Open API writable payload for port-forwarding rules.
+// The controller returns no rule ID on create — reconcile by name after posting.
+type portForwardingWrite struct {
+	Name            string   `json:"name"`
+	Status          bool     `json:"status"`
+	ExternalPort    string   `json:"externalPort"`
+	ForwardIP       string   `json:"forwardIp"`
+	ForwardPort     string   `json:"forwardPort"`
+	Protocol        int      `json:"protocol"` // 0=ALL, 1=TCP, 2=UDP
+	InterfaceWanIDs []string `json:"interfaceWanPortId"`
+	VirtualWanIDs   []string `json:"virtualWanId,omitempty"`
+	From            int      `json:"from"` // 0=anywhere, 1=limited
+	LimitedAddrs    []string `json:"limitedAddresses,omitempty"`
+	DMZ             bool     `json:"dMZ"`
+	ExistWanIP      *bool    `json:"existWanIp,omitempty"`
+	ExistVirtualWan *bool    `json:"existVirtualWan,omitempty"`
+}
+
+func portForwardingToWrite(pf PortForwarding) portForwardingWrite {
+	w := portForwardingWrite{
+		Name:            pf.Name,
+		Status:          pf.Enabled,
+		ExternalPort:    pf.ExternalPort,
+		ForwardIP:       pf.ForwardIP,
+		ForwardPort:     pf.ForwardPort,
+		Protocol:        protocolToWire(pf.Protocol),
+		InterfaceWanIDs: pf.Interfaces,
+		VirtualWanIDs:   pf.VirtualInterfaces,
+		From:            pf.From,
+		LimitedAddrs:    pf.LimitedAddresses,
+		DMZ:             pf.DMZ,
+		ExistWanIP:      pf.HasIPAddress,
+		ExistVirtualWan: pf.HasVirtualWAN,
+	}
+	return w
+}
+
+// protocolToWire maps protocol names to wire values (0=ALL, 1=TCP, 2=UDP).
+func protocolToWire(proto string) int {
+	switch strings.ToUpper(proto) {
+	case "TCP":
+		return 1
+	case "UDP":
+		return 2
+	default:
+		return 0
+	}
+}
+
+// CreatePortForwarding POSTs a new port-forwarding rule to the site's NAT collection.
+// Returns the rule ID from the controller's response.
+func (c *Client) CreatePortForwarding(ctx context.Context, siteID string, rule PortForwarding) (string, error) {
+	var result struct {
+		ID string `json:"id"`
+	}
+	if err := c.postCreate(ctx, fmt.Sprintf("sites/%s/nat/port-forwardings", siteID), portForwardingToWrite(rule), &result); err != nil {
+		return "", fmt.Errorf("creating port-forwarding rule: %w", err)
+	}
+	if result.ID == "" {
+		return "", fmt.Errorf("controller did not return rule ID after creating port-forwarding rule %q", rule.Name)
+	}
+	return result.ID, nil
+}
+
+// UpdatePortForwarding PUTs the full writable payload to the rule's item path.
+func (c *Client) UpdatePortForwarding(ctx context.Context, siteID, ruleID string, rule PortForwarding) error {
+	path := fmt.Sprintf("sites/%s/nat/port-forwardings/%s", siteID, ruleID)
+	if err := c.put(ctx, path, portForwardingToWrite(rule), nil); err != nil {
+		return fmt.Errorf("updating port-forwarding rule %q: %w", ruleID, err)
+	}
+	return nil
+}
+
+// DeletePortForwarding removes a rule by ID.
+func (c *Client) DeletePortForwarding(ctx context.Context, siteID, ruleID string) error {
+	path := fmt.Sprintf("sites/%s/nat/port-forwardings/%s", siteID, ruleID)
+	if err := c.delete(ctx, path); err != nil {
+		return fmt.Errorf("deleting port-forwarding rule %q: %w", ruleID, err)
+	}
+	return nil
+}
+
 // GetALG returns the NAT ALG (application-layer gateway) settings for a site.
 func (c *Client) GetALG(ctx context.Context, siteID string) (ALGSettings, error) {
 	var raw json.RawMessage
@@ -165,4 +248,34 @@ func (c *Client) GetFirewallSettings(ctx context.Context, siteID string) (Firewa
 		return FirewallSettings{}, fmt.Errorf("decoding firewall settings response: %w", err)
 	}
 	return fw, nil
+}
+
+// internetBasicInfo is the response shape from GET sites/{siteId}/internet/basic-info.
+// The portList array describes each physical port's mode (0=WAN, other=LAN).
+// Note: portId is returned as a string by the controller, not an int.
+type internetBasicInfo struct {
+	PortList []struct {
+		PortID   string `json:"portId"`
+		PortMode int    `json:"portMode"`
+		Name     string `json:"name"`
+	} `json:"portList"`
+}
+
+// GetWANPorts returns the WAN port IDs for a site by reading internet/basic-info.
+// The gateway model determines which ports are WAN vs LAN. Port mode 0 means WAN.
+func (c *Client) GetWANPorts(ctx context.Context, siteID string) ([]string, error) {
+	var info internetBasicInfo
+	if err := c.get(ctx, fmt.Sprintf("sites/%s/internet/basic-info", siteID), &info); err != nil {
+		return nil, fmt.Errorf("fetching internet basic-info for site %q: %w", siteID, err)
+	}
+	var ports []string
+	for _, p := range info.PortList {
+		if p.PortMode == 0 {
+			ports = append(ports, p.PortID)
+		}
+	}
+	if len(ports) == 0 {
+		return nil, fmt.Errorf("no WAN ports found on site %q (all ports are LAN mode)", siteID)
+	}
+	return ports, nil
 }

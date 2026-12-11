@@ -307,63 +307,54 @@ func TestOmadaServiceNatReads_SessionFailure(t *testing.T) {
 	}
 }
 
-// PlanNat/ApplyNat refuse every Omada NAT mutation with the current
+// PlanNat/ApplyNat refuse one-to-one NAT mutations with the current
 // collection as evidence and issue zero writes: any request outside the
-// known read set is recorded and fails the test.
+// known read set is recorded and fails the test. Port-forwarding writes are
+// now verified on 6.3 hardware controllers and are tested elsewhere.
 func TestOmadaServicePlanApplyNat_Refused(t *testing.T) {
-	cases := []struct {
-		name, operation, ruleID, endpoint string
-	}{
-		{"port_forward", "port_forward", "pf1", "/sites/{siteId}/nat/port-forwardings"},
-		{"one_to_one", "one_to_one", "o1", "/sites/{siteId}/nat/one-to-one-nat"},
+	var unexpected strings.Builder
+	ts := omadaTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if (r.URL.Path == "/openapi/v1/abc123/sites/s1/nat/port-forwardings" ||
+			r.URL.Path == "/openapi/v1/abc123/sites/s1/nat/one-to-one-nat") &&
+			r.Method != http.MethodGet {
+			unexpected.WriteString(r.Method + " " + r.URL.Path + "\n")
+			writeOmadaEnvelope(w, -1, `null`)
+			return
+		}
+		natReads(&unexpected)(w, r)
+	})
+	opts := omadaNatOptions(ts)
+	svc := NewOmadaService()
+
+	plan, err := svc.PlanNat(context.Background(), opts, OmadaNatApplyRequest{Operation: "one_to_one", Action: "create"})
+	if err != nil {
+		t.Fatalf("PlanNat: %v", err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var unexpected strings.Builder
-			ts := omadaTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-				if (r.URL.Path == "/openapi/v1/abc123/sites/s1/nat/port-forwardings" ||
-					r.URL.Path == "/openapi/v1/abc123/sites/s1/nat/one-to-one-nat") &&
-					r.Method != http.MethodGet {
-					unexpected.WriteString(r.Method + " " + r.URL.Path + "\n")
-					writeOmadaEnvelope(w, -1, `null`)
-					return
-				}
-				natReads(&unexpected)(w, r)
-			})
-			opts := omadaNatOptions(ts)
-			svc := NewOmadaService()
+	if plan.Provider != "omada" || plan.Outcome != "refused" || !plan.DryRun {
+		t.Errorf("plan outcome = %q dry_run=%v, want refused dry-run plan", plan.Outcome, plan.DryRun)
+	}
+	if len(plan.Endpoints) != 1 || plan.Endpoints[0] != "/sites/{siteId}/nat/one-to-one-nat" {
+		t.Errorf("endpoints = %v, want [/sites/{siteId}/nat/one-to-one-nat]", plan.Endpoints)
+	}
+	if !strings.Contains(plan.Before, "o1") {
+		t.Errorf("plan.Before missing rule o1:\n%s", plan.Before)
+	}
+	if len(plan.Warnings) == 0 {
+		t.Error("plan.Warnings empty, want the write-surface explanation")
+	}
 
-			plan, err := svc.PlanNat(context.Background(), opts, OmadaNatApplyRequest{Operation: tc.operation, Action: "create"})
-			if err != nil {
-				t.Fatalf("PlanNat: %v", err)
-			}
-			if plan.Provider != "omada" || plan.Outcome != "refused" || !plan.DryRun {
-				t.Errorf("plan outcome = %q dry_run=%v, want refused dry-run plan", plan.Outcome, plan.DryRun)
-			}
-			if len(plan.Endpoints) != 1 || plan.Endpoints[0] != tc.endpoint {
-				t.Errorf("endpoints = %v, want [%s]", plan.Endpoints, tc.endpoint)
-			}
-			if !strings.Contains(plan.Before, tc.ruleID) {
-				t.Errorf("plan.Before missing rule %s:\n%s", tc.ruleID, plan.Before)
-			}
-			if len(plan.Warnings) == 0 {
-				t.Error("plan.Warnings empty, want the write-surface explanation")
-			}
-
-			res, err := svc.ApplyNat(context.Background(), opts, OmadaNatApplyRequest{Operation: tc.operation, Action: "create", DryRun: false})
-			if err != nil {
-				t.Fatalf("ApplyNat: %v", err)
-			}
-			if res.Outcome != "refused" || res.DryRun {
-				t.Errorf("apply outcome = %q dry_run=%v, want refused non-dry-run result", res.Outcome, res.DryRun)
-			}
-			if res.Before != res.After || !strings.Contains(res.Before, tc.ruleID) {
-				t.Errorf("apply evidence mismatch (Before/After %s / %s) or missing rule %s", res.Before, res.After, tc.ruleID)
-			}
-			if got := unexpected.String(); got != "" {
-				t.Errorf("refusal issued non-read requests: %s", got)
-			}
-		})
+	res, err := svc.ApplyNat(context.Background(), opts, OmadaNatApplyRequest{Operation: "one_to_one", Action: "create", DryRun: false})
+	if err != nil {
+		t.Fatalf("ApplyNat: %v", err)
+	}
+	if res.Outcome != "refused" || res.DryRun {
+		t.Errorf("apply outcome = %q dry_run=%v, want refused non-dry-run result", res.Outcome, res.DryRun)
+	}
+	if res.Before != res.After || !strings.Contains(res.Before, "o1") {
+		t.Errorf("apply evidence mismatch (Before/After %s / %s) or missing rule o1", res.Before, res.After)
+	}
+	if got := unexpected.String(); got != "" {
+		t.Errorf("refusal issued non-read requests: %s", got)
 	}
 }
 
