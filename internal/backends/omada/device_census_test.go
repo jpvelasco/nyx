@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	legacyWiredOnly = `{"totalRows":2,"data":[{"name":"gw","type":"gateway","mac":"aa-bb-cc-dd-ee-01","ip":"10.0.0.254"},{"name":"sw","type":"switch","mac":"aa-bb-cc-dd-ee-02"}]}`
+	legacyWiredOnly = `{"totalRows":2,"data":[{"name":"gw","type":"gateway","mac":"aa-bb-cc-dd-ee-01","ip":"10.0.0.254","status":14,"statusCategory":1},{"name":"sw","type":"switch","mac":"aa-bb-cc-dd-ee-02","status":14,"statusCategory":1}]}`
 )
 
 // censusHandler serves a legacy device list that omits APs and a paged
@@ -29,10 +29,10 @@ func censusHandler(t *testing.T, legacy string, censusCode int) http.HandlerFunc
 				t.Errorf("census must send page and pageSize: %s", r.URL.RawQuery)
 			}
 			if r.URL.Query().Get("page") == "2" {
-				writeEnvelope(w, 0, "", `{"totalRows":4,"data":[{"name":"ap-b","type":"AP","mac":"AA:BB:CC:DD:EE:04","model":"fixture-ap"}]}`)
+				writeEnvelope(w, 0, "", `{"totalRows":4,"data":[{"name":"ap-b","type":"AP","mac":"AA:BB:CC:DD:EE:04","model":"fixture-ap","status":14,"statusCategory":1}]}`)
 				return
 			}
-			writeEnvelope(w, 0, "", `{"totalRows":4,"data":[{"name":"sw","type":"Switch","mac":"AA:BB:CC:DD:EE:02","model":"fixture-sw"},{"name":"ap-a","type":" ap ","mac":"aa-bb-cc-dd-ee-03"},{"name":"ap-c","type":"ap","mac":"aa-bb-cc-dd-ee-05"}]}`)
+			writeEnvelope(w, 0, "", `{"totalRows":4,"data":[{"name":"sw","type":"Switch","mac":"AA:BB:CC:DD:EE:02","model":"fixture-sw","status":14,"statusCategory":1},{"name":"ap-a","type":" ap ","mac":"aa-bb-cc-dd-ee-03","status":14,"statusCategory":1},{"name":"ap-c","type":"ap","mac":"aa-bb-cc-dd-ee-05","status":14,"statusCategory":1}]}`)
 		case strings.Contains(r.URL.Path, "/aps/"):
 			writeEnvelope(w, 0, "", `{}`)
 		default:
@@ -65,6 +65,12 @@ func TestDeviceCensusResolvesUnderReportingLegacyList(t *testing.T) {
 	}
 	if aps != 3 {
 		t.Errorf("aps = %d, want 3", aps)
+	}
+	// Verify status fields are preserved through merge.
+	for _, d := range census.Devices {
+		if d.Status != 14 || d.StatusCategory != 1 {
+			t.Errorf("device %s: status = %d/%d, want 14/1", d.Name, d.Status, d.StatusCategory)
+		}
 	}
 	devices, err := c.GetDevices(context.Background(), "s1")
 	if err != nil || len(devices) != 5 {

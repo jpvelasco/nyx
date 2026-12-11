@@ -155,8 +155,15 @@ func RenderInventory(snap *InventorySnapshot, siteName string) string {
 		case d.FirmwareStatus != "":
 			upgrade = "  [" + d.FirmwareStatus + "]"
 		}
-		fmt.Fprintf(&b, "  [%-8s] %-34s %-14s %-15s %s%s\n",
-			d.Type, d.Name, d.Model, d.IP, d.FirmwareVersion, upgrade)
+		status := ""
+		if d.Status != 0 {
+			normalized := NormalizeDeviceStatus(d.Status)
+			if normalized != DeviceStatusUnknown {
+				status = "  [" + string(normalized) + "]"
+			}
+		}
+		fmt.Fprintf(&b, "  [%-8s] %-34s %-14s %-15s %s%s%s\n",
+			d.Type, d.Name, d.Model, d.IP, d.FirmwareVersion, upgrade, status)
 	}
 
 	fmt.Fprintf(&b, "\n== Networks (%d) ==\n", len(snap.Networks))
