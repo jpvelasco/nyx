@@ -2,7 +2,10 @@ package omada
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
 )
 
 // ClientFixedAddress is a client's per-client fixed-address (DHCP
@@ -52,30 +55,28 @@ func (c *Client) GetClientFixedAddress(ctx context.Context, siteID, clientMAC st
 }
 
 // SetClientFixedAddress updates a client's per-client fixed-address setting.
-// This endpoint is unverified on live hardware; see issue #430.
+// Uses the Open API v1 northbound endpoint: PATCH /openapi/v1/{omadacId}/network/sites/{siteId}/cmd/clients/{clientMac}/update-ipSetting
+// For 6.4+ controllers, the path is /set-ip-setting instead.
 func (c *Client) SetClientFixedAddress(ctx context.Context, siteID, clientMAC string, setting ClientFixedAddress) error {
-	path, err := clientDetailPath(siteID, clientMAC)
-	if err != nil {
-		return err
+	addr, err := net.ParseMAC(clientMAC)
+	if err != nil || len(addr) != 6 {
+		return errors.New("client MAC must be a 48-bit MAC address")
 	}
 	
-	payload := clientIPSettingWire{
-		IPSetting: &struct {
-			UseFixedAddr *bool         `json:"useFixedAddr"`
-			NetID        string        `json:"netId"`
-			IP           string        `json:"ip"`
-			ServerType   textOrInteger `json:"serverType"`
-			ServerMAC    string        `json:"serverMac"`
-		}{
-			UseFixedAddr: setting.UseFixedAddr,
-			NetID:        setting.NetworkID,
-			IP:           setting.IP,
-		},
+	// Build the command path: network/sites/{siteId}/cmd/clients/{clientMac}/update-ipSetting
+	// Note: 6.3 uses update-ipSetting, 6.4+ uses set-ip-setting
+	path := "network/sites/" + url.PathEscape(siteID) + "/cmd/clients/" + dashMAC(addr.String()) + "/update-ipSetting"
+	
+	payload := struct {
+		UseFixedAddr *bool  `json:"useFixedAddr"`
+		NetID        string `json:"netId,omitempty"`
+		IP           string `json:"ip,omitempty"`
+	}{
+		UseFixedAddr: setting.UseFixedAddr,
+		NetID:        setting.NetworkID,
+		IP:           setting.IP,
 	}
 	
-	// Speculative: try PATCH first, fall back to PUT if needed
-	// Wire shape from web search: PATCH /api/v2/sites/{siteId}/clients/{mac}
-	// But we're using Open API v1, so this may not work
 	if err := c.patch(ctx, path, payload, nil); err != nil {
 		return fmt.Errorf("setting client fixed-address: %w", err)
 	}

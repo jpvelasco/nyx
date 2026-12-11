@@ -45,15 +45,13 @@ func TestGetClientFixedAddress(t *testing.T) {
 }
 
 func TestSetClientFixedAddress(t *testing.T) {
-	const prefix = "/openapi/v1/controller/sites/site/clients/"
-	
 	c := &Client{host: "controller.example", omadaCID: "controller", token: "fixture"}
 	var capturedMethod string
 	var capturedPath string
 	
 	c.httpClient = &http.Client{Transport: defenseTransport(func(r *http.Request) (*http.Response, error) {
 		capturedMethod = r.Method
-		capturedPath = strings.TrimPrefix(r.URL.Path, prefix)
+		capturedPath = r.URL.Path
 		
 		// Verify the payload
 		if r.Method != http.MethodPatch {
@@ -81,14 +79,15 @@ func TestSetClientFixedAddress(t *testing.T) {
 	if capturedMethod != http.MethodPatch {
 		t.Errorf("method = %s, want PATCH", capturedMethod)
 	}
-	if capturedPath != "02-aa-bb-cc-dd-01" {
-		t.Errorf("path suffix = %s, want 02-aa-bb-cc-dd-01", capturedPath)
+	
+	// Verify the path includes the network prefix and update-ipSetting suffix
+	wantPath := "/openapi/v1/controller/network/sites/site/cmd/clients/02-aa-bb-cc-dd-01/update-ipSetting"
+	if capturedPath != wantPath {
+		t.Errorf("path = %s, want %s", capturedPath, wantPath)
 	}
 }
 
 func TestSetClientFixedAddress_TurnOff(t *testing.T) {
-	const prefix = "/openapi/v1/controller/sites/site/clients/"
-	
 	c := &Client{host: "controller.example", omadaCID: "controller", token: "fixture"}
 	var capturedMethod string
 	
