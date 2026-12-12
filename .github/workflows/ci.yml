@@ -135,6 +135,14 @@ jobs:
       - name: npm package tests
         working-directory: npm
         run: node --test
+      # The Codecov CLI's test-results-parser dependency cannot build on
+      # the macOS runner's default Python 3.15 (#491).
+      - name: Set up Python for Codecov on macOS
+        if: runner.os == 'macOS'
+        continue-on-error: true  # Coverage reporting is a soft gate.
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
       # Upload per-OS coverage so Codecov merges all legs. A Linux-only report
       # understates true coverage; merging the OS matrix reflects it.
       # use_pypi: true — install CLI from PyPI instead of cli.codecov.io so we
