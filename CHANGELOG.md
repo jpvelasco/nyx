@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-11
+
+**Feature release.** Nyx adds service diagnostics and Omada port-forwarding changes. The npm launcher now installs its binary through a platform-specific package.
+
+### New Features
+
+- **Service diagnostics.** `nyx service-triage` and MCP `service_triage` report ICMP, TCP, and optional HTTP health checks separately for one service. Operators can also request read-only host and container-network evidence from a selected host or probe.
+- **Omada port forwarding.** Preview, create, update, enable, disable, or delete a port-forwarding rule on supported Omada 6.3 controllers.
+- **Omada inventory and DHCP reservations.** Inventory reports device status and switch-port runtime details. Operators can inspect a client's DHCP reservation and preview a change. Applying the reservation still requires the controller UI.
+- **OPNsense firewall log statistics.** Metadata-only MCP responses include counts by firewall action.
+
+### Changed
+
+- **npm installation.** `nyx-audit-cli` now installs a version-matched binary through an optional dependency for Linux, macOS, or Windows on x64 or arm64. This removes the postinstall download and archive extraction.
+
+### Fixed
+
+- **Controller connections and credentials.** MCP diagnostic and maintenance reads honor per-call TLS settings. Provider imports omit secrets from the generated spec header, and the Omada NAT commands honor provider flags.
+- **Inventory and topology accuracy.** Omada resolves effective switch-port membership, reads WLAN-scoped SSIDs, and distinguishes cached client records from current associations. Topology inference accounts for management routing, and OPNsense firewall rule details decode correctly.
+
 ## [0.8.1] - 2026-11-26
 
 **Patch release.** Fixes controller TLS options in MCP and Omada response decoding.
@@ -497,7 +517,8 @@ Initial public release after major stabilization.
 - Core engine, providers (omada + opnsense), snapshot/drift, MCP, and all 8 assertion types were already feature-complete before this release.
 - No breaking changes. Version remains 0.1.0 as the first tagged public release.
 
-[Unreleased]: https://github.com/jpvelasco/nyx/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/jpvelasco/nyx/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.0
 [0.8.1]: https://github.com/jpvelasco/nyx/releases/tag/v0.8.1
 [0.8.0]: https://github.com/jpvelasco/nyx/releases/tag/v0.8.0
 [0.7.1]: https://github.com/jpvelasco/nyx/releases/tag/v0.7.1
