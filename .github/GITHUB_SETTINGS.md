@@ -187,8 +187,11 @@ Everything else is informational:
 > Skip this section for private repos.
 
 The Codacy integration webhook updates PR checks and the main dashboard.
-On pushes to `main`, the `codacy-upload` job in `.github/workflows/ci.yml`
-uploads the Linux coverage report after the test matrix passes.
+On pushes to `main` and on the weekly scheduled run, the `codacy-upload` job in
+`.github/workflows/ci.yml` uploads the Linux coverage report after the test
+matrix passes. The schedule is a safety net: bot auto-merges
+(app/github-actions) fire no push workflow, which would otherwise starve
+coverage between human merges.
 
 1. **Add the repository to Codacy** (if not already present) so the GitHub
    integration analyzes PRs and posts the `Codacy Static Code Analysis` check.

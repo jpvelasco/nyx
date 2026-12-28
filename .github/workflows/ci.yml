@@ -5,6 +5,12 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  # Weekly coverage safety net: bot auto-merges (app/github-actions) fire no
+  # push workflow on main, which can starve Codacy coverage until the next
+  # human merge (#497). A scheduled run regenerates the coverage artifact and
+  # keeps the dashboard's coverage gate armed.
+  schedule:
+    - cron: "23 6 * * 1"  # Mondays 06:23 UTC
   workflow_dispatch:
 
 permissions:
@@ -175,7 +181,7 @@ jobs:
           files: ./junit.xml
           fail_ci_if_error: false
       - name: Save coverage report
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-ubuntu-latest
@@ -184,7 +190,7 @@ jobs:
 
   codacy-upload:
     name: Codacy upload
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
