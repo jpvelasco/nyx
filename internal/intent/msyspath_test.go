@@ -22,7 +22,7 @@ func TestLoadSpecMSYSPath(t *testing.T) {
 	dir := t.TempDir()
 	native := filepath.Join(dir, "spec.yaml")
 	body := []byte("version: 1\nsite: HQ\npolicies: []\n")
-	if err := os.WriteFile(native, body, 0o600); err != nil {
+	if err := os.WriteFile(native, body, 0o600); err != nil { // nosemgrep -- fixture under t.TempDir()
 		t.Fatal(err)
 	}
 

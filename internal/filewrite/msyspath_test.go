@@ -34,7 +34,7 @@ func TestWriteMSYSPath(t *testing.T) {
 	if err := Write(msysForm(t, native), strings.NewReader("hello")); err != nil {
 		t.Fatalf("Write with MSYS-style path: %v", err)
 	}
-	got, err := os.ReadFile(native)
+	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -62,7 +62,8 @@ func newClient(opts providers.ImportOptions) (*client, error) {
 	config := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: opts.SkipTLSVerify} // #nosec G402 -- explicit per-connection TLS option for private consoles
 	caPath := msyspath.Maybe(opts.CACertPath)
 	if caPath != "" {
-		pem, err := os.ReadFile(caPath) // #nosec G304 -- operator-selected CA file
+		// #nosec G304 -- operator-selected CA file
+		pem, err := os.ReadFile(caPath) // nosemgrep: go_filesystem_rule-fileread -- operator-selected CA file
 		if err != nil {
 			return nil, errors.New("cannot read the UniFi CA file")
 		}

@@ -35,7 +35,7 @@ func TestGetWriterWritesOutputFile(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(native)
+	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestGetWriterMSYSOutputPath(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(native)
+	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestGetWriterMSYSOutputPath(t *testing.T) {
 func TestOpenFirmwareImageMSYSPath(t *testing.T) {
 	dir := t.TempDir()
 	native := filepath.Join(dir, "fw.bin")
-	if err := os.WriteFile(native, []byte("firmware"), 0o600); err != nil {
+	if err := os.WriteFile(native, []byte("firmware"), 0o600); err != nil { // nosemgrep -- fixture under t.TempDir()
 		t.Fatal(err)
 	}
 

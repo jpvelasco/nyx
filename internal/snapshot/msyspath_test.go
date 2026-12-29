@@ -21,7 +21,7 @@ func msysForm(t *testing.T, winPath string) string {
 func TestLoadSnapshotMSYSPath(t *testing.T) {
 	dir := t.TempDir()
 	native := filepath.Join(dir, "snapshot-msys.json")
-	if err := os.WriteFile(native, []byte(`{"status":"ok"}`), 0o600); err != nil {
+	if err := os.WriteFile(native, []byte(`{"status":"ok"}`), 0o600); err != nil { // nosemgrep -- fixture under t.TempDir()
 		t.Fatal(err)
 	}
 

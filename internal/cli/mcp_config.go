@@ -57,7 +57,7 @@ vars in the harness environment, or seed the store once.`,
 			if mcpConfigHarness == "codex" {
 				content += "\n" + credentialNote()
 			}
-			if err := os.WriteFile(writePath, []byte(content), 0o600); err != nil {
+			if err := os.WriteFile(writePath, []byte(content), 0o600); err != nil { // nosemgrep -- path from the --write flag
 				return fmt.Errorf("writing --write target: %w", err)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "wrote "+writePath)
