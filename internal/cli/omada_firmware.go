@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/providers"
 	"github.com/jpvelasco/nyx/internal/service"
 
@@ -51,6 +52,7 @@ func buildOmadaFirmwareCmd() *cobra.Command {
 }
 
 func openFirmwareImage(file string) (*os.File, error) {
+	file = msyspath.Maybe(file)
 	if !strings.EqualFold(filepath.Ext(file), ".bin") {
 		return nil, fmt.Errorf("--file must point to a managed-device .bin firmware image")
 	}

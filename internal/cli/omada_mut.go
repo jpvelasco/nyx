@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	providers "github.com/jpvelasco/nyx/internal/providers"
 	"github.com/jpvelasco/nyx/internal/service"
 	"github.com/spf13/cobra"
@@ -18,8 +19,9 @@ func buildOmadaPlanCmd() *cobra.Command {
 			if specFile == "" {
 				return fmt.Errorf("--spec is required: path to the proposed intent YAML")
 			}
+			specPath := msyspath.Maybe(specFile)
 			// #nosec G304 — path from CLI flag
-			raw, err := os.ReadFile(specFile) // nosemgrep: go_filesystem_rule-fileread
+			raw, err := os.ReadFile(specPath) // nosemgrep: go_filesystem_rule-fileread
 			if err != nil {
 				return fmt.Errorf("reading spec: %w", err)
 			}

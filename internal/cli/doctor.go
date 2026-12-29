@@ -14,6 +14,7 @@ import (
 	"github.com/jpvelasco/nyx/internal/intent"
 	"github.com/jpvelasco/nyx/internal/logger"
 	"github.com/jpvelasco/nyx/internal/models"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/providers"
 	"github.com/jpvelasco/nyx/internal/service"
 	"github.com/spf13/cobra"
@@ -173,6 +174,7 @@ var doctorCmd = &cobra.Command{
 }
 
 func runSpecChecks(path string) []models.CheckResult {
+	path = msyspath.Maybe(path)
 	var checks []models.CheckResult
 
 	fileCheck := models.NewCheckResult("doctor", "spec_file", "local", path)

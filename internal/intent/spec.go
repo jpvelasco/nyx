@@ -10,6 +10,8 @@ import (
 	"os"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/jpvelasco/nyx/internal/msyspath"
 )
 
 // Spec is the top-level intent file
@@ -175,6 +177,7 @@ func LoadSpec(path string) (*Spec, error) {
 }
 
 func (supports ProviderLookup) LoadSpec(path string) (*Spec, error) {
+	path = msyspath.Maybe(path)
 	// #nosec G304 — path from CLI flag, not user-controlled
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jpvelasco/nyx/internal/msyspath"
 )
 
 // SystemInformation is the response of GET /diagnostics/system/system_information.
@@ -571,6 +573,7 @@ func selectedScalar(raw json.RawMessage) string {
 // If skipTLSVerify is true, verification is disabled (for self-signed certs).
 // If caCertPath is set, a custom CA is loaded for verification.
 func buildTLSConfig(skipTLSVerify bool, caCertPath string) *tls.Config {
+	caCertPath = msyspath.Maybe(caCertPath)
 	if caCertPath != "" {
 		certPool := x509.NewCertPool()
 		// #nosec G304 — path from CLI flag, not user-controlled

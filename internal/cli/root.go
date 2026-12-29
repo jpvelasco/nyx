@@ -8,6 +8,7 @@ import (
 
 	"github.com/jpvelasco/nyx/internal/logger"
 	"github.com/jpvelasco/nyx/internal/models"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -100,10 +101,11 @@ func Execute() error {
 
 func getWriter() (*os.File, error) {
 	if outputPath != "" {
+		path := msyspath.Maybe(outputPath)
 		// #nosec G304 — path from CLI flag
-		f, err := os.OpenFile(outputPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600) // nosemgrep
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600) // nosemgrep
 		if err != nil {
-			return nil, fmt.Errorf("opening output file %q: %w", outputPath, err)
+			return nil, fmt.Errorf("opening output file %q: %w", path, err)
 		}
 		return f, nil
 	}

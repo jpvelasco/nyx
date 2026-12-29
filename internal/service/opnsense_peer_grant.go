@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/providers/opnsense"
 )
 
@@ -32,6 +33,7 @@ type ApprovedPeer struct {
 var validPeerName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 func LoadApprovedPeer(path string) (ApprovedPeer, error) {
+	path = msyspath.Maybe(path)
 	var a ApprovedPeer
 	// #nosec G304 -- only an operator configures the file path in the Nyx process environment.
 	f, err := os.Open(path)

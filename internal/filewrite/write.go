@@ -9,12 +9,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/jpvelasco/nyx/internal/msyspath"
 )
 
 // Write replaces path only after the source has been copied and the temporary
 // file closed. Failures before replacement preserve the destination and include
 // cleanup errors.
 func Write(path string, source io.Reader) (err error) {
+	path = msyspath.Maybe(path)
 	path = filepath.Clean(path)
 	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
@@ -46,6 +49,7 @@ func Write(path string, source io.Reader) (err error) {
 // Create writes a new file exclusively. An existing path, including a
 // symlink, is refused. An incomplete file is removed on failure.
 func Create(path string, source io.Reader) (err error) {
+	path = msyspath.Maybe(path)
 	path = filepath.Clean(path)
 	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
