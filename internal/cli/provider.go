@@ -12,6 +12,7 @@ import (
 
 	"github.com/jpvelasco/nyx/internal/credentials"
 	"github.com/jpvelasco/nyx/internal/intent"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	providers "github.com/jpvelasco/nyx/internal/providers"
 	"github.com/jpvelasco/nyx/internal/report"
 	"github.com/jpvelasco/nyx/internal/service"
@@ -183,10 +184,11 @@ func buildImportCmd(p providers.Provider) *cobra.Command {
 				return err
 			}
 			if providerOutFile != "" {
-				if err := os.WriteFile(providerOutFile, out, 0600); err != nil { // nosemgrep
+				writePath := msyspath.Maybe(providerOutFile)
+				if err := os.WriteFile(writePath, out, 0600); err != nil { // nosemgrep
 					return fmt.Errorf("writing spec: %w", err)
 				}
-				fmt.Fprintf(os.Stderr, "Spec written to %s\n", providerOutFile)
+				fmt.Fprintf(os.Stderr, "Spec written to %s\n", writePath)
 				return nil
 			}
 			_, err = cmd.OutOrStdout().Write(out)

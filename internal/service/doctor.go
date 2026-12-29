@@ -8,6 +8,7 @@ import (
 
 	"github.com/jpvelasco/nyx/internal/backends/nmap"
 	"github.com/jpvelasco/nyx/internal/models"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/probe"
 	"github.com/jpvelasco/nyx/internal/providers"
 )
@@ -29,6 +30,7 @@ func NmapCheck() *models.CheckResult {
 
 // SpecFileCheck returns a CheckResult for whether the spec file is readable.
 func SpecFileCheck(path string) *models.CheckResult {
+	path = msyspath.Maybe(path)
 	result := models.NewCheckResult("doctor", "spec_file", "local", path)
 	// #nosec G304 — path from spec, not user-controlled
 	data, err := os.ReadFile(path)
@@ -64,6 +66,7 @@ func ProbeChecks(path string) []*models.CheckResult {
 
 // SpecValidCheck returns a CheckResult for whether the spec file is valid.
 func SpecValidCheck(path string) *models.CheckResult {
+	path = msyspath.Maybe(path)
 	result := models.NewCheckResult("doctor", "spec_valid", "local", path)
 	// #nosec G304 — path from spec, not user-controlled
 	data, err := os.ReadFile(path)

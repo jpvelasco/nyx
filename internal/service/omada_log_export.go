@@ -8,6 +8,7 @@ import (
 	"regexp"
 
 	omadabackend "github.com/jpvelasco/nyx/internal/backends/omada"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 )
 
 // OmadaLogExportResult reports where the exported log archive was saved.
@@ -50,7 +51,7 @@ func (s *OmadaService) ExportLogs(ctx context.Context, opts OmadaOptions, format
 	if err != nil {
 		return nil, fmt.Errorf("exporting logs: %w", err)
 	}
-	path := outPath
+	path := msyspath.Maybe(outPath)
 	fresh := path == ""
 	if fresh {
 		path = defaultLogExportName(export.Filename)

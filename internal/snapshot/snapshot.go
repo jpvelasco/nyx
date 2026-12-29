@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jpvelasco/nyx/internal/models"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 )
 
 const (
@@ -163,6 +164,7 @@ func LoadBaseline() (*Snapshot, error) {
 
 // LoadSnapshot reads a snapshot from the given path.
 func LoadSnapshot(path string) (*Snapshot, error) {
+	path = msyspath.Maybe(path)
 	// #nosec G304 — path from spec, not user-controlled
 	data, err := os.ReadFile(path)
 	if err != nil {

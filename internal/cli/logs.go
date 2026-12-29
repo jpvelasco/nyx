@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jpvelasco/nyx/internal/logger"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/spf13/cobra"
 )
 
@@ -79,7 +80,7 @@ credentials.json, its key file, or seen.json.`,
 			Cmd:   logsSubCmd,
 			Last:  logsLast,
 		})
-		out := logsOut
+		out := msyspath.Maybe(logsOut)
 		if out == "" {
 			out = fmt.Sprintf("nyx-logs-%s.log", time.Now().UTC().Format("20060102-150405"))
 		}

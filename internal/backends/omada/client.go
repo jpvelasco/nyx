@@ -35,6 +35,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/tlsutil"
 )
 
@@ -747,6 +748,7 @@ func isVersionSupported(ver string) bool {
 // If skipTLSVerify is true, verification is disabled (for self-signed certs).
 // If caCertPath is set, a custom CA is loaded for verification.
 func buildTLSConfig(skipTLSVerify bool, caCertPath string) *tls.Config {
+	caCertPath = msyspath.Maybe(caCertPath)
 	if caCertPath != "" {
 		certPool := x509.NewCertPool()
 		// #nosec G304 — path from CLI flag, not user-controlled

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jpvelasco/nyx/internal/mcp"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/spf13/cobra"
 )
 
@@ -31,7 +32,7 @@ vars in the harness environment, or seed the store once.`,
   nyx mcp config --harness codex --command ~/.local/bin/nyx
   nyx mcp config --harness claude --write .mcp.json`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		command := mcpConfigCommand
+		command := msyspath.Maybe(mcpConfigCommand)
 		if command == "" {
 			abs, err := resolveExecutable()
 			if err != nil {
@@ -46,7 +47,8 @@ vars in the harness environment, or seed the store once.`,
 		}
 
 		if mcpConfigWrite != "" {
-			if err := os.MkdirAll(filepath.Dir(mcpConfigWrite), 0o700); err != nil { // nosemgrep
+			writePath := msyspath.Maybe(mcpConfigWrite)
+			if err := os.MkdirAll(filepath.Dir(writePath), 0o700); err != nil { // nosemgrep
 				return fmt.Errorf("creating directory for --write: %w", err)
 			}
 			content := block
@@ -55,10 +57,10 @@ vars in the harness environment, or seed the store once.`,
 			if mcpConfigHarness == "codex" {
 				content += "\n" + credentialNote()
 			}
-			if err := os.WriteFile(mcpConfigWrite, []byte(content), 0o600); err != nil {
+			if err := os.WriteFile(writePath, []byte(content), 0o600); err != nil {
 				return fmt.Errorf("writing --write target: %w", err)
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "wrote "+mcpConfigWrite)
+			fmt.Fprintln(cmd.OutOrStdout(), "wrote "+writePath)
 			if mcpConfigHarness == "claude" {
 				fmt.Fprintln(cmd.OutOrStdout(), credentialNote())
 			}

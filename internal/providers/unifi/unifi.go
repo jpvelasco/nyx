@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jpvelasco/nyx/internal/credentials"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 	"github.com/jpvelasco/nyx/internal/providers"
 	"github.com/jpvelasco/nyx/internal/topology"
 )
@@ -59,8 +60,9 @@ func newClient(opts providers.ImportOptions) (*client, error) {
 		return nil, errors.New("UniFi integration key is required")
 	}
 	config := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: opts.SkipTLSVerify} // #nosec G402 -- explicit per-connection TLS option for private consoles
-	if opts.CACertPath != "" {
-		pem, err := os.ReadFile(opts.CACertPath) // #nosec G304 -- operator-selected CA file
+	caPath := msyspath.Maybe(opts.CACertPath)
+	if caPath != "" {
+		pem, err := os.ReadFile(caPath) // #nosec G304 -- operator-selected CA file
 		if err != nil {
 			return nil, errors.New("cannot read the UniFi CA file")
 		}
