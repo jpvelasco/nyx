@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-28
+
+**Patch release.** Dependency refreshes and CI hardening. No user-facing changes.
+
+### Other
+
+- **Dependency updates.** Refreshed `golang.org/x` modules in both the main module and the tools module, and bumped gosec to 2.31.
+- **CI action updates.** CodeQL, Socket, Codecov, and golangci-lint (now v10) actions moved to current versions.
+- **CI hardening.** Codacy coverage uploads no longer stall when auto-merge fires without a push run, macOS Codecov uploads run on Python 3.13, and coverage refreshes are allowed on main.
+
 ## [0.9.1] - 2026-12-11
 
 **Patch release.** Publishes the v0.9.0 feature set to npm. The v0.9.0 GitHub archives shipped, but the npm publish stopped before the first platform package.
@@ -521,7 +531,8 @@ Initial public release after major stabilization.
 - Core engine, providers (omada + opnsense), snapshot/drift, MCP, and all 8 assertion types were already feature-complete before this release.
 - No breaking changes. Version remains 0.1.0 as the first tagged public release.
 
-[Unreleased]: https://github.com/jpvelasco/nyx/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/jpvelasco/nyx/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.2
 [0.9.1]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.1
 [0.9.0]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.0
 [0.8.1]: https://github.com/jpvelasco/nyx/releases/tag/v0.8.1
