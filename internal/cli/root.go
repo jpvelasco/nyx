@@ -40,9 +40,11 @@ specs, and agent-friendly output for homelabs and developer environments.`,
 }
 
 // PersistentPreRun stamps every invocation with a trace ID so log lines from
-// one CLI/MCP run correlate, regardless of which command ran.
+// one CLI/MCP run correlate, regardless of which command ran. It also
+// rewrites MSYS-style path flags before any command reads them.
 func init() {
-	rootCmd.PersistentPreRun = func(_ *cobra.Command, _ []string) {
+	rootCmd.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+		normalizePathFlags(cmd)
 		if slogLog != nil {
 			slog.SetDefault(slogLog.With("trace_id", logger.NewTraceID()))
 		}

@@ -79,6 +79,9 @@ required fields (secrets are entered with no echo). After store, only
 		if len(entry) == 0 {
 			return fmt.Errorf("at least one field is required")
 		}
+		if provider == "probe" && entry["key"] != "" {
+			entry["key"] = normalizePath(entry["key"])
+		}
 
 		store, err := credentials.Open(storepath.StoreFile())
 		if err != nil {

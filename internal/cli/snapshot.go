@@ -43,9 +43,10 @@ You can also point it at a previously saved snapshot file to restore an older ba
 
 		if len(args) == 1 {
 			// Restore baseline from a saved snapshot file
-			snap, err := snapshot.LoadSnapshot(args[0])
+			path := normalizePath(args[0])
+			snap, err := snapshot.LoadSnapshot(path)
 			if err != nil {
-				return fmt.Errorf("loading snapshot %s: %w", args[0], err)
+				return fmt.Errorf("loading snapshot %s: %w", path, err)
 			}
 			if err := snapshot.SetBaseline(snap.SpecPath, snapshotToReport(snap)); err != nil {
 				return fmt.Errorf("setting baseline: %w", err)
