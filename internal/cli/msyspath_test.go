@@ -4,30 +4,23 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
+
+	"github.com/jpvelasco/nyx/internal/testutil"
 )
 
-// msysForm converts a Windows drive-letter path to its MSYS/Git-Bash
-// equivalent ("/c/..."). Call it only on Windows; see internal/msyspath.
-func msysForm(t *testing.T, winPath string) string {
+// roundTripOutput points the --output flag at argPath, writes "hello"
+// through the writer getWriter returns, and verifies the bytes landed
+// at native.
+func roundTripOutput(t *testing.T, argPath, native string) {
 	t.Helper()
-	if runtime.GOOS != "windows" || len(winPath) < 3 || winPath[1] != ':' {
-		t.Fatalf("msysForm requires a Windows drive-letter path, got %q on %s", winPath, runtime.GOOS)
-	}
-	return "/" + strings.ToLower(winPath[:1]) + strings.ReplaceAll(winPath[2:], `\`, "/")
-}
-
-func TestGetWriterWritesOutputFile(t *testing.T) {
-	dir := t.TempDir()
-	native := filepath.Join(dir, "out.txt")
 	orig := outputPath
-	outputPath = native
+	outputPath = argPath
 	defer func() { outputPath = orig }()
 
 	w, err := getWriter()
 	if err != nil {
-		t.Fatalf("getWriter: %v", err)
+		t.Fatalf("getWriter with --output %q: %v", argPath, err)
 	}
 	if _, err := w.WriteString("hello"); err != nil {
 		t.Fatal(err)
@@ -42,6 +35,12 @@ func TestGetWriterWritesOutputFile(t *testing.T) {
 	if string(got) != "hello" {
 		t.Fatalf("wrote %q, want %q", got, "hello")
 	}
+}
+
+func TestGetWriterWritesOutputFile(t *testing.T) {
+	dir := t.TempDir()
+	native := filepath.Join(dir, "out.txt")
+	roundTripOutput(t, native, native)
 }
 
 func TestGetWriterMSYSOutputPath(t *testing.T) {
@@ -52,27 +51,7 @@ func TestGetWriterMSYSOutputPath(t *testing.T) {
 	}
 	dir := t.TempDir()
 	native := filepath.Join(dir, "out.txt")
-	orig := outputPath
-	outputPath = msysForm(t, native)
-	defer func() { outputPath = orig }()
-
-	w, err := getWriter()
-	if err != nil {
-		t.Fatalf("getWriter with MSYS-style --output: %v", err)
-	}
-	if _, err := w.WriteString("hello"); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "hello" {
-		t.Fatalf("wrote %q, want %q", got, "hello")
-	}
+	roundTripOutput(t, testutil.MSYSForm(t, native), native)
 }
 
 func TestOpenFirmwareImageMSYSPath(t *testing.T) {
@@ -93,7 +72,7 @@ func TestOpenFirmwareImageMSYSPath(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		return
 	}
-	f2, err := openFirmwareImage(msysForm(t, native))
+	f2, err := openFirmwareImage(testutil.MSYSForm(t, native))
 	if err != nil {
 		t.Fatalf("openFirmwareImage with MSYS-style path: %v", err)
 	}

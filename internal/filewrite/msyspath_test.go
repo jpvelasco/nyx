@@ -6,17 +6,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-)
 
-// msysForm converts a Windows drive-letter path to its MSYS/Git-Bash
-// equivalent ("/c/..."). Call it only on Windows; see internal/msyspath.
-func msysForm(t *testing.T, winPath string) string {
-	t.Helper()
-	if runtime.GOOS != "windows" || len(winPath) < 3 || winPath[1] != ':' {
-		t.Fatalf("msysForm requires a Windows drive-letter path, got %q on %s", winPath, runtime.GOOS)
-	}
-	return "/" + strings.ToLower(winPath[:1]) + strings.ReplaceAll(winPath[2:], `\`, "/")
-}
+	"github.com/jpvelasco/nyx/internal/testutil"
+)
 
 func TestWriteMSYSPath(t *testing.T) {
 	dir := t.TempDir()
@@ -31,7 +23,7 @@ func TestWriteMSYSPath(t *testing.T) {
 		return
 	}
 
-	if err := Write(msysForm(t, native), strings.NewReader("hello")); err != nil {
+	if err := Write(testutil.MSYSForm(t, native), strings.NewReader("hello")); err != nil {
 		t.Fatalf("Write with MSYS-style path: %v", err)
 	}
 	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
