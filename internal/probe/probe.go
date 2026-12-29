@@ -17,6 +17,7 @@ import (
 
 	"github.com/jpvelasco/nyx/internal/intent"
 	"github.com/jpvelasco/nyx/internal/models"
+	"github.com/jpvelasco/nyx/internal/msyspath"
 )
 
 // TransportError indicates the probe itself could not be reached,
@@ -447,14 +448,15 @@ func authMethods(keyPath string) ([]ssh.AuthMethod, net.Conn, error) {
 	var methods []ssh.AuthMethod
 
 	if keyPath != "" {
+		keyPath = msyspath.Maybe(keyPath)
 		if strings.HasPrefix(keyPath, "~/") {
 			home, err := os.UserHomeDir()
 			if err == nil {
-				// #nosec G304 — path from spec, resolves to home dir
+				// #nosec G304 — path from spec or stored credential, resolves to home dir
 				keyPath = filepath.Join(home, keyPath[2:]) // nosemgrep
 			}
 		}
-		// #nosec G304 — path from spec, resolves to home dir
+		// #nosec G304 — path from spec or stored credential
 		keyBytes, err := os.ReadFile(keyPath) // nosemgrep
 		if err != nil {
 			return nil, nil, fmt.Errorf("reading key file: %w", err)

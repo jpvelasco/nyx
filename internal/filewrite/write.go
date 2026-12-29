@@ -49,6 +49,7 @@ func Write(path string, source io.Reader) (err error) {
 // Create writes a new file exclusively. An existing path, including a
 // symlink, is refused. An incomplete file is removed on failure.
 func Create(path string, source io.Reader) (err error) {
+	path = msyspath.Maybe(path)
 	path = filepath.Clean(path)
 	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
