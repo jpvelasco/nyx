@@ -61,22 +61,17 @@ func TestOpenFirmwareImageMSYSPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f, err := openFirmwareImage(native)
-	if err != nil {
-		t.Fatalf("openFirmwareImage: %v", err)
+	paths := []string{native}
+	if runtime.GOOS == "windows" {
+		paths = append(paths, testutil.MSYSForm(t, native))
 	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	if runtime.GOOS != "windows" {
-		return
-	}
-	f2, err := openFirmwareImage(testutil.MSYSForm(t, native))
-	if err != nil {
-		t.Fatalf("openFirmwareImage with MSYS-style path: %v", err)
-	}
-	if err := f2.Close(); err != nil {
-		t.Fatal(err)
+	for _, path := range paths {
+		f, err := openFirmwareImage(path)
+		if err != nil {
+			t.Fatalf("openFirmwareImage(%q): %v", path, err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -1,6 +1,9 @@
 package filewrite
 
 import (
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,52 +14,32 @@ import (
 )
 
 func TestWriteMSYSPath(t *testing.T) {
-	dir := t.TempDir()
-	native := filepath.Join(dir, "out.txt")
-
-	if runtime.GOOS != "windows" {
-		// Off Windows an MSYS-style path is an ordinary absolute path and
-		// must not be rewritten: writing it fails like any missing directory.
-		if err := Write("/c/definitely-not-here/out.txt", strings.NewReader("x")); err == nil {
-			t.Fatal("expected an error for an unconverted MSYS-style path off Windows")
-		}
-		return
-	}
-
-	if err := Write(testutil.MSYSForm(t, native), strings.NewReader("hello")); err != nil {
-		t.Fatalf("Write with MSYS-style path: %v", err)
-	}
-	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "hello" {
-		t.Fatalf("wrote %q, want %q", got, "hello")
-	}
+	checkMSYSWrite(t, Write)
 }
 
-// TestCreateMSYSPath covers the exclusive-create counterpart of TestWriteMSYSPath:
-// a Git Bash-style --draft-spec argument must create the file at the native
-// location, and stay unconverted elsewhere.
 func TestCreateMSYSPath(t *testing.T) {
-	dir := t.TempDir()
-	native := filepath.Join(dir, "created.txt")
+	checkMSYSWrite(t, Create)
+}
 
+func checkMSYSWrite(t *testing.T, write func(string, io.Reader) error) {
+	t.Helper()
+	const want = "hello"
 	if runtime.GOOS != "windows" {
-		if err := Create("/c/definitely-not-here/created.txt", strings.NewReader("x")); err == nil {
-			t.Fatal("expected an error for an unconverted MSYS-style path off Windows")
+		// The MSYS spelling is a literal absolute path on these platforms.
+		err := write("/c/definitely-not-here/out.txt", strings.NewReader(want))
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("write under missing directory = %v, want file not found", err)
 		}
 		return
 	}
 
-	if err := Create(testutil.MSYSForm(t, native), strings.NewReader("hello")); err != nil {
-		t.Fatalf("Create with MSYS-style path: %v", err)
-	}
-	got, err := os.ReadFile(native) // nosemgrep: go_filesystem_rule-fileread -- path built under t.TempDir()
-	if err != nil {
+	dir := t.TempDir()
+	const name = "out.txt"
+	if err := write(testutil.MSYSForm(t, filepath.Join(dir, name)), strings.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "hello" {
-		t.Fatalf("wrote %q, want %q", got, "hello")
+	got, err := fs.ReadFile(os.DirFS(dir), name)
+	if err != nil || string(got) != want {
+		t.Fatalf("native file contains %q, error %v, want %q", got, err, want)
 	}
 }
