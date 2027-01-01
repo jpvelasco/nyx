@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2027-01-01
+
+**Patch release.** Nyx accepts MSYS-style file paths from Git Bash on Windows.
+
+### Fixed
+
+- **Windows file paths.** `nyx audit --spec /c/work/spec.yaml` now reads `C:/work/spec.yaml`. Nyx also resolves drive-letter paths in this form for output files, CA certificates, snapshot baselines, and SSH probe keys.
+
 ## [0.9.2] - 2026-12-28
 
 **Patch release.** Dependency refreshes and CI hardening. No user-facing changes.
@@ -531,7 +539,8 @@ Initial public release after major stabilization.
 - Core engine, providers (omada + opnsense), snapshot/drift, MCP, and all 8 assertion types were already feature-complete before this release.
 - No breaking changes. Version remains 0.1.0 as the first tagged public release.
 
-[Unreleased]: https://github.com/jpvelasco/nyx/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/jpvelasco/nyx/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.3
 [0.9.2]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.2
 [0.9.1]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.1
 [0.9.0]: https://github.com/jpvelasco/nyx/releases/tag/v0.9.0
